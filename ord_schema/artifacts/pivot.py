@@ -695,7 +695,9 @@ def _count_within(steps: Sequence[Step], source: str | None, depth: int = 0) -> 
         return f"len({reached})"
     element = f"e{depth}"
     inner = _count_within(steps[1:], element, depth + 1)
-    return f"coalesce(list_sum(list_transform({reached}, {element} -> {inner})), 0)"
+    return (
+        f"coalesce(list_sum(list_transform({reached}, lambda {element}: {inner})), 0)"
+    )
 
 
 def _count_expression(level: RepeatedLevel) -> str:
@@ -904,7 +906,7 @@ def write_pivot(
                 # dataset whose reaction IDs are unique -- what every reader of a pivot
                 # assumes -- so a rebuild writes the same bytes and an upload skips it.
                 key = ", ".join([REACTION_ID, *level.ordinals])
-                reader = connection.execute(
+                reader = connection.sql(
                     f"{stage(connection, level, 'reactions')} ORDER BY {key}"
                 ).to_arrow_reader(row_group_size)
                 for batch in reader:

@@ -32,6 +32,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
 ]
 dependencies = [
@@ -41,11 +42,11 @@ dependencies = [
     "pandas>=1.0.4",
     "protobuf>=4.22.3,<7",
     "pyarrow>=14",
-    # 2025.03.1 introduced Chem.ValenceType and deprecated Atom.GetExplicitValence,
-    # which set_dative_bonds calls the replacement for; 2025.03.4 is the first release
-    # with CPython 3.14 wheels, and this package claims to support 3.14, so a floor
-    # below it would send anyone installing there into a source build.
-    "rdkit>=2025.03.4",
+    # 2026.09.1 is the first release with CPython 3.15 wheels on x86-64 Linux and
+    # Windows (2026.03.6 has them for ARM only). One floor for every Python, since an
+    # artifact derived under one RDKit reads as stale under another. set_dative_bonds
+    # also needs Chem.ValenceType, from 2025.03.1.
+    "rdkit>=2026.09.1",
     "tqdm>=4.61.2",
 ]
 
@@ -93,10 +94,9 @@ examples = [
     "ord-schema[huggingface]",
     "matplotlib>=3.3.4",
     "scikit-learn>=0.24.1",
-    # TensorFlow ships no CPython 3.14 wheels as of 2.21.0, and one notebook needs it.
-    # Marked rather than holding the extra back, so the six notebooks that do not touch
-    # it keep their coverage on a version this package says it supports.
-    "tensorflow>=2.4.1; python_version < '3.14'",
+    # 2.0 is the first release with Python 3.11 wheels for macOS and Windows, and 3.11
+    # is the oldest Python this package supports.
+    "torch>=2.0",
 ]
 # Optional: only ord_schema.huggingface and the upload_artifacts script need this; they
 # download datasets and derived artifacts from Hugging Face and publish artifacts there,
@@ -165,6 +165,17 @@ include = ["ord_schema*"]
 # The projection schema snapshot, read back through importlib.resources by its test,
 # and the natural-language system prompt, which ord_schema.search.nl reads the same way.
 "ord_schema.search" = ["*.txt", "*.md", "*.json"]
+
+# PyTorch's Linux wheels on PyPI depend on the CUDA libraries, and the one notebook that
+# uses it trains a small network on a CPU, so uv takes the CPU-only build there. Only uv
+# reads this: pip resolves torch for the examples extra from PyPI.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.ruff]
 line-length = 88

@@ -438,7 +438,7 @@ def _unnested(source: pathlib.Path, level_path: str) -> int:
     try:
         connection.read_parquet(str(source)).create_view("reactions")
         return (
-            connection.execute(pivot.select(pivot.LEVELS[level_path], "reactions"))
+            connection.sql(pivot.select(pivot.LEVELS[level_path], "reactions"))
             .to_arrow_table()
             .num_rows
         )
@@ -462,8 +462,8 @@ def test_staging_a_level_produces_what_unnesting_it_in_one_query_does(
     connection = duckdb.connect()
     try:
         connection.read_parquet(str(populated)).create_view("reactions")
-        direct = connection.execute(pivot.select(level, "reactions")).to_arrow_table()
-        staged = connection.execute(
+        direct = connection.sql(pivot.select(level, "reactions")).to_arrow_table()
+        staged = connection.sql(
             pivot.stage(connection, level, "reactions")
         ).to_arrow_table()
     finally:

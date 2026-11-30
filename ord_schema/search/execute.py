@@ -264,6 +264,23 @@ def sql_string(value: str) -> str:
     return f"'{escaped}'"
 
 
+def _one_row(connection: duckdb.DuckDBPyConnection, sql: str) -> tuple[Any, ...]:
+    """Returns the one row an aggregate ``sql`` answers, leaving no result open.
+
+    A result read with ``fetchone`` stays unfinished until a fetch comes back empty,
+    and DuckDB refuses to ``register`` a table on a connection holding one.
+
+    Args:
+        connection: The connection to run ``sql`` on.
+        sql: A query that answers exactly one row, such as an ungrouped aggregate.
+
+    Returns:
+        That row.
+    """
+    [row] = connection.execute(sql).fetchall()
+    return row
+
+
 def _sql_paths(paths: Iterable[str]) -> str:
     """Returns ``paths`` as a SQL list literal naming each file and no other.
 
@@ -1049,7 +1066,7 @@ def _run_with_timeout(
     started = time.monotonic()
     timer.start()
     try:
-        answered = cursor.execute(sql, parameters).to_arrow_table()
+        answered = cursor.sql(sql, params=parameters).to_arrow_table()
     except duckdb.InterruptException as error:
         raise TimeoutError(f"query exceeded {timeout_seconds} seconds") from error
     finally:
@@ -1560,23 +1577,22 @@ class Corpus:
         # one no query can find, and the occurrence index cannot stand in for the count,
         # since a path read from a pivot artifact reaches the structures whatever the
         # view holds.
-        counts = self._connection.execute(
-            "SELECT count(*), count(pattern_fp) FROM corpus_structures"
-        ).fetchone()
-        assert counts is not None  # An aggregate over any relation returns one row.
-        joined, searchable = counts
+        joined, searchable = _one_row(
+            self._connection,
+            "SELECT count(*), count(pattern_fp) FROM corpus_structures",
+        )
         if joined != total:
             raise PairingError(
                 f"the structures artifacts hold {total} rows but only {joined} joined "
                 "to their offsets; a path did not survive read_parquet"
             )
-        reactions = self._connection.execute(
-            f"SELECT count(*) FROM {query.TABLE}"  # noqa: S608
-        ).fetchone()
-        assert reactions is not None  # An aggregate over any relation returns one row.
-        if reactions[0] != stated:
+        (reactions,) = _one_row(
+            self._connection,
+            f"SELECT count(*) FROM {query.TABLE}",  # noqa: S608
+        )
+        if reactions != stated:
             raise PairingError(
-                f"the projections hold {stated} reactions but only {reactions[0]} "
+                f"the projections hold {stated} reactions but only {reactions} "
                 "joined to their offsets; a path did not survive read_parquet"
             )
         return total, searchable
@@ -1625,13 +1641,13 @@ class Corpus:
             FROM read_parquet({files})
             """  # noqa: S608
         )
-        held = self._connection.execute(
-            f"SELECT count(*) FROM {query.HISTORY_TABLE}"  # noqa: S608
-        ).fetchone()
-        assert held is not None  # An aggregate over any relation returns one row.
-        if held[0] != stated:
+        (held,) = _one_row(
+            self._connection,
+            f"SELECT count(*) FROM {query.HISTORY_TABLE}",  # noqa: S608
+        )
+        if held != stated:
             raise PairingError(
-                f"the arrivals artifacts hold {stated} rows but only {held[0]} "
+                f"the arrivals artifacts hold {stated} rows but only {held} "
                 "were read; a path did not survive read_parquet"
             )
 
@@ -1681,13 +1697,10 @@ class Corpus:
         # as _prepare's do, and a reaction lost there is one a search finds and a fetch
         # does not return.
         stated = sum(source.reactions for source in sources)
-        joined = self._connection.execute(
-            "SELECT count(*) FROM corpus_sources"
-        ).fetchone()
-        assert joined is not None  # An aggregate over any relation returns one row.
-        if joined[0] != stated:
+        (joined,) = _one_row(self._connection, "SELECT count(*) FROM corpus_sources")
+        if joined != stated:
             raise PairingError(
-                f"the sources hold {stated} reactions but only {joined[0]} joined to "
+                f"the sources hold {stated} reactions but only {joined} joined to "
                 "their dataset IDs; a path did not survive read_parquet"
             )
 
@@ -1891,7 +1904,7 @@ class Corpus:
             entries: dict[str, int] = {}
             position = 0
             try:
-                reader = cursor.execute(
+                reader = cursor.sql(
                     "SELECT global_id, smiles, mol_binary, pattern_fp "
                     "FROM corpus_structures ORDER BY global_id"
                 ).to_arrow_reader(_BUILD_BATCH)
@@ -2831,7 +2844,7 @@ class Corpus:
                 deadline.check(f"matching {parameter.op} {asked!r}")
             left = deadline.remaining()
             if left is None:
-                answered = cursor.execute(compiled.sql, parameters).to_arrow_table()
+                answered = cursor.sql(compiled.sql, params=parameters).to_arrow_table()
             else:
                 answered = _run_with_timeout(cursor, compiled.sql, parameters, left)
             stamps: dict[str, bytes] = {}
@@ -2907,10 +2920,10 @@ class Corpus:
             return _RECORD_SCHEMA.empty_table()
         cursor = self._connection.cursor()
         try:
-            found = cursor.execute(
+            found = cursor.sql(
                 f"SELECT reaction_id, {query.DATASET_ID}, reaction "  # noqa: S608
                 "FROM corpus_sources WHERE reaction_id IN (SELECT unnest($asked))",
-                {"asked": asked},
+                params={"asked": asked},
             ).to_arrow_table()
         finally:
             cursor.close()

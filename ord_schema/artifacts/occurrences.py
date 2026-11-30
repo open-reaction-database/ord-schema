@@ -246,7 +246,7 @@ def write_occurrences(
             # A path with no occurrences writes no batches, and the writer's close still
             # produces a valid zero-row file carrying the schema and stamps -- what a
             # reader globs and finds nothing in, rather than a file that is missing.
-            reader = connection.execute(_select(level, remainder)).to_arrow_reader(
+            reader = connection.sql(_select(level, remainder)).to_arrow_reader(
                 row_group_size
             )
             for batch in reader:
