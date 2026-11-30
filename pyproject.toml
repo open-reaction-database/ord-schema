@@ -32,6 +32,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
 ]
 dependencies = [
@@ -41,11 +42,11 @@ dependencies = [
     "pandas>=1.0.4",
     "protobuf>=4.22.3,<7",
     "pyarrow>=14",
-    # 2025.03.1 introduced Chem.ValenceType and deprecated Atom.GetExplicitValence,
-    # which set_dative_bonds calls the replacement for; 2025.03.4 is the first release
-    # with CPython 3.14 wheels, and this package claims to support 3.14, so a floor
-    # below it would send anyone installing there into a source build.
-    "rdkit>=2025.03.4",
+    # 2026.09.1 is the first release with CPython 3.15 wheels on x86-64 Linux and
+    # Windows (2026.03.6 has them for ARM only). One floor for every Python, since an
+    # artifact derived under one RDKit reads as stale under another. set_dative_bonds
+    # also needs Chem.ValenceType, from 2025.03.1.
+    "rdkit>=2026.09.1",
     "tqdm>=4.61.2",
 ]
 

@@ -29,6 +29,9 @@ from collections.abc import Iterable, Iterator, Sequence
 
 import duckdb
 import pyarrow as pa
+
+# pyarrow.compute builds its functions at import; a checker sees none of them.
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pytest
 from rdkit import Chem
@@ -2028,9 +2031,7 @@ def test_a_rewritten_artifact_is_not_answered_from_its_cached_footer(
         assert _reactions(value.search(request)) == {"ord-aa01"}
         projected = root / "projections" / "ord_dataset-aa.parquet"
         table = pq.read_table(projected)
-        kept = table.filter(
-            pa.compute.not_equal(table.column("reaction_id"), "ord-aa01")
-        )
+        kept = table.filter(pc.not_equal(table.column("reaction_id"), "ord-aa01"))  # ty: ignore[unresolved-attribute]
         pq.write_table(kept, projected)
         assert _reactions(value.search(request)) == set()
 
@@ -3011,7 +3012,7 @@ def test_a_spent_clause_reads_the_index_and_a_declined_one_does_not(
         )
         table = pq.read_table(artifact)
         planted = table.filter(
-            pa.compute.equal(table.column("reaction_id"), "ord-aa01")
+            pc.equal(table.column("reaction_id"), "ord-aa01")  # ty: ignore[unresolved-attribute]
         ).set_column(
             0,
             table.schema.field("reaction_id"),
@@ -3892,16 +3893,20 @@ def test_a_pivot_holds_every_element_including_an_empty_one(wide_corpus):
     # all NULL still gets a row: ord-wd05 records a product with no isolated_color.
     name = wide_corpus._pivot_view("outcomes.products")
     assert name is not None
-    blank = wide_corpus._connection.execute(
-        f"SELECT count(*) FROM {name} WHERE reaction_id = 'ord-wd05'"  # noqa: S608
-    ).fetchone()
+    # Through _one_row, as the corpus reads its own counts: wide_corpus is shared across
+    # the module, and a result left open on its connection refuses the next pivot view.
+    blank = execute._one_row(
+        wide_corpus._connection,
+        f"SELECT count(*) FROM {name} WHERE reaction_id = 'ord-wd05'",  # noqa: S608
+    )
     # A level that is present but empty contributes no rows, and one the source never
     # recorded contributes none either -- which is what makes forall vacuously true of
     # both.
-    absent = wide_corpus._connection.execute(
+    absent = execute._one_row(
+        wide_corpus._connection,
         f"SELECT count(*) FROM {name} "  # noqa: S608
-        "WHERE reaction_id IN ('ord-wd03', 'ord-wd04')"
-    ).fetchone()
+        "WHERE reaction_id IN ('ord-wd03', 'ord-wd04')",
+    )
     assert blank == (1,)
     assert absent == (0,)
 
@@ -4701,8 +4706,8 @@ def test_a_pivot_row_naming_no_reaction_does_not_empty_a_negated_exists(
     # The aa shard, which holds the one solvent.
     target = pivots / "inputs.components" / "aa" / "ord_dataset-aa.parquet"
     table = pq.read_table(target)
-    roles = pa.compute.struct_field(table.column("element"), "reaction_role")
-    solvent = table.filter(pa.compute.equal(roles, "SOLVENT")).slice(0, 1)
+    roles = pc.struct_field(table.column("element"), "reaction_role")  # ty: ignore[unresolved-attribute]
+    solvent = table.filter(pc.equal(roles, "SOLVENT")).slice(0, 1)  # ty: ignore[unresolved-attribute]
     assert solvent.num_rows == 1
     unnamed = solvent.set_column(
         0, table.schema.field("reaction_id"), pa.array([None], type=pa.string())
@@ -5561,14 +5566,14 @@ def _shift_structure_ids(target: pathlib.Path, by: int) -> None:
     if "structure_id" in table.column_names:
         name = "structure_id"
         values = table.column(name)
-        shifted = pa.compute.add(values, by).cast(values.type)
+        shifted = pc.add(values, by).cast(values.type)  # ty: ignore[unresolved-attribute]
     else:
         name = pivot.ELEMENT
         element = table.column(name).combine_chunks()
         shifted = pa.StructArray.from_arrays(
             [
                 (
-                    pa.compute.add(element.field(field.name), by).cast(field.type)
+                    pc.add(element.field(field.name), by).cast(field.type)  # ty: ignore[unresolved-attribute]
                     if field.name == "structure_id"
                     else element.field(field.name)
                 )
@@ -5585,14 +5590,16 @@ def _first_dataset(corpus) -> tuple[str, int]:
     """Returns the basename of the dataset whose IDs start at zero, and its size.
 
     Args:
-        corpus: Any corpus over ``corpus_dir``.
+        corpus: Any corpus over ``corpus_dir``, including the module's shared one, so
+            the read leaves no result open on its connection to refuse a pivot view.
 
     Returns:
         The basename its artifacts share, and how many structures it holds.
     """
-    structured = corpus._connection.execute(
-        "SELECT structures_filename FROM structure_offsets WHERE structure_offset = 0"
-    ).fetchone()[0]
+    (structured,) = execute._one_row(
+        corpus._connection,
+        "SELECT structures_filename FROM structure_offsets WHERE structure_offset = 0",
+    )
     return pathlib.Path(structured).name, pq.read_metadata(structured).num_rows
 
 
