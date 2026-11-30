@@ -67,7 +67,7 @@ import glob
 import os
 import pathlib
 import re
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import Protocol
 
 import pyarrow as pa
@@ -178,6 +178,63 @@ def to_metadata(value: Stamps) -> dict[str, str]:
     if value.rdkit_version is not None:
         result[_META_RDKIT_VERSION] = value.rdkit_version
     return result
+
+
+def write_row_groups(
+    writer: pq.ParquetWriter,
+    batches: Iterable[pa.RecordBatch],
+    schema: pa.Schema,
+    metadata: Mapping[str, str],
+    row_group_size: int,
+) -> int:
+    """Writes ``batches`` in row groups of ``row_group_size`` rows, the last one short.
+
+    A reader's batch size is a request rather than a promise -- DuckDB 2 returns batches
+    well short of the size asked for -- and the writer starts a row group at every
+    write, so writing each batch as it arrives would make a group of every batch. Rows
+    are held until a group's worth has arrived -- less than two groups' worth at a
+    time, given batches no longer than a group -- and written as one contiguous chunk,
+    since the writer also breaks pages where the chunks do. Neither the groups nor the
+    bytes then depend on how the reader split the rows.
+
+    Args:
+        writer: The open writer, whose schema is ``schema`` with ``metadata``.
+        batches: The rows, in the order they are written.
+        schema: What each batch is cast to. Cast rather than trusted: the reader's own
+            widths are its business, and an artifact's schema is a promise to whoever
+            reads it later.
+        metadata: The footer metadata ``writer`` carries.
+        row_group_size: Rows per row group.
+
+    Returns:
+        How many rows were written.
+    """
+    pending: list[pa.RecordBatch] = []
+    held = 0
+    written = 0
+
+    def write(table: pa.Table) -> None:
+        writer.write_table(
+            table.combine_chunks().cast(schema).replace_schema_metadata(metadata),
+            row_group_size=row_group_size,
+        )
+
+    for batch in batches:
+        pending.append(batch)
+        held += batch.num_rows
+        if held < row_group_size:
+            continue
+        table = pa.Table.from_batches(pending)
+        full = held - held % row_group_size
+        write(table.slice(0, full))
+        written += full
+        rest = table.slice(full)
+        pending = rest.to_batches()
+        held = rest.num_rows
+    if held:
+        write(pa.Table.from_batches(pending))
+        written += held
+    return written
 
 
 def load_stamps(path: str | os.PathLike[str]) -> Stamps:
