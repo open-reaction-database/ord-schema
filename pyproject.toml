@@ -93,10 +93,9 @@ examples = [
     "ord-schema[huggingface]",
     "matplotlib>=3.3.4",
     "scikit-learn>=0.24.1",
-    # TensorFlow ships no CPython 3.14 wheels as of 2.21.0, and one notebook needs it.
-    # Marked rather than holding the extra back, so the six notebooks that do not touch
-    # it keep their coverage on a version this package says it supports.
-    "tensorflow>=2.4.1; python_version < '3.14'",
+    # 2.0 is the first release with wheels for Python 3.11, the oldest this package
+    # supports.
+    "torch>=2.0",
 ]
 # Optional: only ord_schema.huggingface and the upload_artifacts script need this; they
 # download datasets and derived artifacts from Hugging Face and publish artifacts there,
@@ -165,6 +164,17 @@ include = ["ord_schema*"]
 # The projection schema snapshot, read back through importlib.resources by its test,
 # and the natural-language system prompt, which ord_schema.search.nl reads the same way.
 "ord_schema.search" = ["*.txt", "*.md", "*.json"]
+
+# PyTorch's Linux wheels on PyPI bundle the CUDA runtime, and the one notebook that uses
+# it trains a small network on a CPU, so uv takes the CPU-only build there. Only uv reads
+# this: pip resolves torch for the examples extra from PyPI.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.ruff]
 line-length = 88

@@ -114,10 +114,6 @@ jobs:
         os: ["ubuntu-latest", "macos-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
-    env:
-      # CPU-only runners: avoid TensorFlow probing CUDA (noise + unstable kernels).
-      CUDA_VISIBLE_DEVICES: "-1"
-      TF_CPP_MIN_LOG_LEVEL: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -127,12 +123,10 @@ jobs:
         with:
           enable-cache: true
           python-version: ${{ matrix.python-version }}
-          # TensorFlow is the bulk of this extra; key its wheel cache on the lockfile.
+          # PyTorch is the bulk of this extra; key its wheel cache on the lockfile.
           cache-dependency-glob: "uv.lock"
       - name: Install ord_schema
         run: uv sync --extra examples --extra tests --locked
-      # The runs are serial: loading TensorFlow in several kernels at once OOMs the runner.
-      #
       # Executing a notebook proves its code runs; comparing its stored output proves the
       # file a reader sees still says what the code produces. A stored output that has
       # gone stale is a lie in the most-read documentation the project has. Only the
@@ -158,15 +152,6 @@ jobs:
           --ignore=examples/submissions/2_Nielsen_Deoxyfluorination_Screen/example_nielsen.ipynb
           --ignore=examples/submissions/3_Liu_Copper_OrgSyn/example_liu.ipynb
           --ignore=examples/submissions/9_Ahneman_Science_CN_Coupling/example_Ahenman.ipynb
-          --ignore=examples/applications/Perera_Science_Granda_Nature_Suzuki
-      # TensorFlow ships no CPython 3.14 wheels as of 2.21.0, so this notebook cannot run
-      # on that interpreter; the other six can, and this is the only job that exercises
-      # them at all.
-      - name: Test notebooks (the one that needs TensorFlow)
-        if: ${{ !cancelled() && matrix.python-version != '3.14' }}
-        run: >
-          uv run pytest --nbval-lax --nbval-current-env -vv -ra
-          examples/applications/Perera_Science_Granda_Nature_Suzuki
 
   test_proto_wrappers:
     runs-on: ubuntu-latest
