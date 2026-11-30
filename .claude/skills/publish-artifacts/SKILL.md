@@ -24,6 +24,7 @@ env, for one) every file reads stale and a derive rebuilds the whole corpus.
 ORD_DATA=~/ord/ord-data
 ARTIFACTS=~/ord/artifacts
 ARRIVALS_INDEX=~/ord/arrivals_index.parquet
+PREVIOUS=~/ord/artifacts-previous
 ```
 
 ## Steps
@@ -51,25 +52,34 @@ ARRIVALS_INDEX=~/ord/arrivals_index.parquet
        lfs fetch origin $(git -C $ORD_DATA rev-list --first-parent main)
    ```
 
-3. **Derive into the full tree,** in this order. Each step skips files whose stamps are
-   current, so a new dataset costs only its own files. The USPTO projection alone takes
-   about 35 minutes, and an RDKit upgrade or a schema bump makes every file stale.
+3. **Derive into the full tree.** First copy the tree as it stands, to compare against
+   in step 4; on APFS, `cp -c` clones it without using space. Remove the last run's
+   `$PREVIOUS` first, or `cp` nests the copy inside it.
 
    ```sh
-   python -m ord_schema.artifacts.scripts.derive_projection \
-       --input_pattern="$ORD_DATA/data/*/*.parquet" --output_dir=$ARTIFACTS/projections
-   python -m ord_schema.artifacts.scripts.derive_structures \
-       --input_pattern="$ARTIFACTS/projections/*/*.parquet" --output_dir=$ARTIFACTS/structures
-   python -m ord_schema.artifacts.scripts.derive_arrivals \
-       --input_pattern="$ARTIFACTS/projections/*/*.parquet" \
-       --output_dir=$ARTIFACTS/arrivals --index=$ARRIVALS_INDEX
-   python -m ord_schema.artifacts.scripts.derive_pivots \
-       --input_pattern="$ARTIFACTS/projections/*/*.parquet" --output_dir=$ARTIFACTS/pivots
-   python -m ord_schema.artifacts.scripts.derive_occurrences \
-       --pivots_dir=$ARTIFACTS/pivots --output_dir=$ARTIFACTS/occurrences
+   cp -Rc $ARTIFACTS $PREVIOUS
+   python .claude/skills/publish-artifacts/scripts/derive_tree.py \
+       --ord_data=$ORD_DATA --root=$ARTIFACTS --index=$ARRIVALS_INDEX --jobs=8
    ```
 
-4. **Check the tree against ord-data.** Needs the network for the mirror listing:
+   It runs projections, then structures and arrivals, as `--jobs` single-threaded
+   processes, one file each, then pivots and occurrences as one all-core DuckDB process
+   each, so one level of parallelism runs at a time. Each derive skips files whose
+   stamps are current, so a new dataset costs only its own files; an RDKit upgrade or a
+   schema bump makes every file stale. A stamp names the inputs, not the deriving code,
+   so after a code change that alters what an artifact holds, pass `--force`.
+
+4. **Compare with the previous build.** Counts the rows that changed in each column,
+   so a change nobody meant to make shows up before it is published:
+
+   ```sh
+   python .claude/skills/publish-artifacts/scripts/compare_builds.py \
+       --old=$PREVIOUS --new=$ARTIFACTS
+   ```
+
+   Report what changed, and why, when asking to upload.
+
+5. **Check the tree against ord-data.** Needs the network for the mirror listing:
 
    ```sh
    python .claude/skills/publish-artifacts/scripts/check_tree.py \
@@ -83,7 +93,7 @@ ARRIVALS_INDEX=~/ord/arrivals_index.parquet
    mismatch is fixed by walking, deriving, or updating the checkout, never by uploading
    anyway.
 
-5. **Dry run.**
+6. **Dry run.**
 
    ```sh
    python -m ord_schema.scripts.upload_artifacts --root=$ARTIFACTS --dry_run \
@@ -96,11 +106,11 @@ ARRIVALS_INDEX=~/ord/arrivals_index.parquet
    with the user. The count of files to upload is the whole tree; unchanged files drop
    out only inside the real commit.
 
-6. **Upload,** with the same command minus `--dry_run`, once the user has confirmed: it
+7. **Upload,** with the same command minus `--dry_run`, once the user has confirmed: it
    publishes. It needs `hf auth login` or `$HF_TOKEN` with write access, and logs the
    commit URL.
 
-7. **Push the dataset card and license** on the first publish, and whenever
+8. **Push the dataset card and license** on the first publish, and whenever
    [`dataset_card.md`](dataset_card.md) or ord-data's `LICENSE` changes. The card is the
    repository's `README.md` and ord-data's `LICENSE` its `LICENSE`; `upload_artifacts`
    touches neither. Change the card here, through a PR, so the Hub's README is always a
@@ -143,16 +153,17 @@ ARRIVALS_INDEX=~/ord/arrivals_index.parquet
 The refusal names a count per artifact directory. Rerun the dry run with `--allow_deletes` to list
 the files, and pass `--allow_deletes` only when each one is meant to go: a dataset
 removed from ord-data, or a pivot level or indexed path the library no longer derives.
-Files of datasets that ord-data still holds mean the tree is short, which step 4 should
+Files of datasets that ord-data still holds mean the tree is short, which step 5 should
 already have caught.
 
 ## Common mistakes
 
 | Mistake | What happens |
 | --- | --- |
-| Deriving a new dataset into an empty directory and uploading that | A one-dataset build: refused once the repository holds other datasets; on the first publish it goes up, and every reader fetches one dataset. Step 4 catches both. |
+| Deriving a new dataset into an empty directory and uploading that | A one-dataset build: refused once the repository holds other datasets; on the first publish it goes up, and every reader fetches one dataset. Step 5 catches both. |
 | Skipping `derive_arrivals` | The tree restates fewer datasets in `arrivals/` than in `projections/`; `upload_artifacts` refuses it. |
 | Deriving before walking the commits just pulled | A projection holding a reaction the index lacks refuses to derive its arrivals artifact; walk first. |
+| Running the derive scripts side by side by hand | DuckDB takes every core in each pivots or occurrences process, so two of them, or one beside per-file runs, oversubscribe the machine. `derive_tree.py` runs one level of parallelism at a time. |
 | Deriving under the conda `ord` env | Every file reads stale; the corpus re-derives under the older RDKit, and uploading it replaces the published build with one that readers on the newer RDKit refuse. |
 | Passing `--allow_deletes` to get past a refusal | Deletes published datasets from the build readers fetch. |
 | Reading the dry run's upload count as the size of the change | It is every file in the tree; a new dataset still reads as all of them. |
