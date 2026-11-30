@@ -816,9 +816,9 @@ def write_pivot(
     schemas and a reader globs the one it wants. The rows stream out of DuckDB a batch
     at a time and are written a row group at a time, so the caller holds under two
     groups of a level that explodes -- a corpus of long measurement lists -- rather
-    than the whole level. DuckDB holds more, under its own
-    memory limit rather than the caller's: the sort that orders the rows holds the
-    whole level, and ``stage`` holds each ancestor whole, repeated fields and all.
+    than the whole level. DuckDB holds more, under its own memory limit rather than the
+    caller's: the sort that orders the rows holds the whole level, and ``stage`` holds
+    each ancestor whole, repeated fields and all.
 
     The output is published atomically, so a failure partway leaves any existing
     artifact untouched.
