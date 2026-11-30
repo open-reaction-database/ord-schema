@@ -86,12 +86,12 @@ jobs:
           gh release create "${TAG}" --generate-notes
 
   # A job of its own, so buf and the BSR token never share a job with the id-token
-  # permission above. It pushes the newest release tag in the repository, which lets it run
-  # when publish fails after pushing its tag and keeps a re-run of an older workflow from
-  # moving latest back to an older release.
+  # permission above. It runs only when publish succeeds, so a release that stops partway
+  # never reaches the BSR. It pushes the newest release tag in the repository, which keeps a
+  # re-run of an older workflow from moving latest back to an older release.
   push_proto:
     needs: publish
-    if: ${{ !cancelled() && github.repository == 'open-reaction-database/ord-schema' }}
+    if: github.repository == 'open-reaction-database/ord-schema'
     runs-on: ubuntu-latest
     permissions:
       contents: read
