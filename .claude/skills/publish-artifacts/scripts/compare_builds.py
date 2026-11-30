@@ -19,7 +19,8 @@ Compares each file present in both trees with its namesake, ignoring footer stam
 * projections and arrivals match rows on ``reaction_id``;
 * structures match rows on ``smiles``;
 * pivots match rows on every column but ``element``;
-* occurrences are compared as sets of rows.
+* occurrences are compared as multisets of rows: a row a reaction repeats counts once,
+  with its number of copies as the compared value.
 
 Each matched row's value columns are compared by DuckDB hash, struct fields expanded
 three levels deep, so a change inside ``provenance.record_created.time`` counts against
@@ -99,12 +100,21 @@ def _layout(kind: str, schema: pa.Schema) -> tuple[list[str], list[tuple[str, st
     elif kind == "pivots":
         keys = [name for name in schema.names if name != "element"]
     else:
-        keys = list(schema.names)
+        return list(schema.names), [("copies", '"copies"')]
     values = []
     for field in schema:
         if field.name not in keys:
             values += _leaves(f'"{field.name}"', field.name, field.type, _STRUCT_DEPTH)
     return keys, values
+
+
+def _rows(kind: str, path: pathlib.Path) -> str:
+    """Returns SQL selecting a file's rows, each repeated occurrence row once."""
+    rows = f"read_parquet({_literal(str(path))})"
+    if kind == "occurrences":
+        # S608: the SQL wraps a literal path, quoted by _literal.
+        return f"(SELECT *, count(*) AS copies FROM {rows} GROUP BY ALL)"  # noqa: S608
+    return rows
 
 
 def _compare_files(
@@ -149,10 +159,10 @@ def _compare_files(
     ]
     # S608: the SQL is built from the files' own column names and the paths given.
     query = f"""
-        WITH o AS (SELECT true AS present, {selected} FROM read_parquet({_literal(str(old))})),
-             n AS (SELECT true AS present, {selected} FROM read_parquet({_literal(str(new))}))
+        WITH o AS (SELECT true AS present, {selected} FROM {_rows(kind, old)}),
+             n AS (SELECT true AS present, {selected} FROM {_rows(kind, new)})
         SELECT {", ".join(counts)} FROM o FULL OUTER JOIN n ON {join}
-    """  # noqa: S608, E501
+    """  # noqa: S608
     row = connection.execute(query).fetchone()
     assert row is not None  # an aggregate always returns one row
     return _Comparison(
@@ -177,7 +187,13 @@ def compare(old_root: pathlib.Path, new_root: pathlib.Path) -> dict[str, Any]:
         pivot level or indexed path), files compared, files changed, rows matched, rows
         only in either tree, changed rows per column, and the columns only one tree's
         files hold.
+
+    Raises:
+        ValueError: If either tree holds no artifact files, as a mistyped path would.
     """
+    for root in (old_root, new_root):
+        if not any(next((root / kind).rglob("*.parquet"), None) for kind in _KINDS):
+            raise ValueError(f"no artifact files under {root}")
     connection = duckdb.connect()
     report: dict[str, Any] = {}
     for kind in _KINDS:
