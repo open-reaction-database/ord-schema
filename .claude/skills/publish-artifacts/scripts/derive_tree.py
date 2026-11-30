@@ -157,7 +157,10 @@ def _stage(
         ]
         failures = sum(not future.result() for future in futures)
     elapsed = time.monotonic() - start
-    print(f"== {name}: {len(runs) - failures} of {len(runs)} ok in {elapsed:.0f}s")
+    print(
+        f"== {name}: {len(runs) - failures} of {len(runs)} ok in {elapsed:.0f}s",
+        flush=True,
+    )
     if failures:
         sys.exit(1)
 
