@@ -87,6 +87,89 @@ def test_to_metadata_omits_a_missing_dataset_id():
     assert metadata["ord.source_md5"] == "abc"
 
 
+_ROW_GROUP_SCHEMA = pa.schema(
+    [pa.field("x", pa.int32()), pa.field("label", pa.string())]
+)
+
+
+def _written_row_groups(
+    path: pathlib.Path, batch_sizes: list[int], *, data_page_size: int | None = None
+) -> tuple[int, list]:
+    """Writes batches of ``batch_sizes`` rows in groups of four, numbering every row.
+
+    Args:
+        path: Where to write.
+        batch_sizes: How many rows each batch the writer is given holds.
+        data_page_size: The writer's target page size in bytes; its default if None.
+
+    Returns:
+        What ``write_row_groups`` returned, and the row count of each group written.
+    """
+    batches = []
+    start = 0
+    for size in batch_sizes:
+        # Wider types than the schema's, as DuckDB returns. The string column is the
+        # one whose pages follow the batches when cast: an integer narrowed keeps none
+        # of their boundaries.
+        numbers = range(start, start + size)
+        values = pa.array(numbers, type=pa.int64())
+        labels = pa.array(
+            [f"row-{number}" for number in numbers], type=pa.large_string()
+        )
+        batches.append(
+            pa.RecordBatch.from_arrays([values, labels], names=["x", "label"])
+        )
+        start += size
+    metadata = {"ord.artifact": "test"}
+    target = _ROW_GROUP_SCHEMA.with_metadata(metadata)
+    with pq.ParquetWriter(path, target, data_page_size=data_page_size) as writer:
+        written = base.write_row_groups(
+            writer, batches, _ROW_GROUP_SCHEMA, metadata, row_group_size=4
+        )
+    parquet_file = pq.ParquetFile(path)
+    groups = [
+        parquet_file.metadata.row_group(group).num_rows
+        for group in range(parquet_file.num_row_groups)
+    ]
+    return written, groups
+
+
+def test_row_groups_fill_whatever_size_the_batches_arrive_in(tmp_path):
+    # Shorter than a group, longer than one, and one that crosses a boundary: DuckDB 2
+    # returns batches of no fixed size, and a group per batch would follow them.
+    path = tmp_path / "groups.parquet"
+    written, groups = _written_row_groups(path, [3, 5, 2, 9])
+    assert written == 19
+    assert groups == [4, 4, 4, 4, 3]
+    table = pq.read_table(path)
+    assert table.column("x").to_pylist() == list(range(19))
+    assert table.schema.field("x").type == pa.int32()
+    assert table.schema.metadata == {b"ord.artifact": b"test"}
+
+
+def test_row_groups_write_the_same_bytes_however_the_rows_were_batched(tmp_path):
+    # The writer breaks pages where a table's chunks break, so a group assembled from
+    # uneven batches would otherwise differ in bytes from the same rows read in one
+    # piece -- and an upload compares bytes. A one-byte page target closes a page at
+    # every chunk, which is where that shows on a few rows.
+    uneven, even = tmp_path / "uneven.parquet", tmp_path / "even.parquet"
+    _written_row_groups(uneven, [3, 5, 2, 9], data_page_size=1)
+    _written_row_groups(even, [4, 4, 4, 4, 3], data_page_size=1)
+    assert uneven.read_bytes() == even.read_bytes()
+
+
+def test_row_groups_end_on_a_full_group_without_an_empty_one(tmp_path):
+    written, groups = _written_row_groups(tmp_path / "groups.parquet", [2, 2, 4])
+    assert written == 8
+    assert groups == [4, 4]
+
+
+def test_row_groups_from_no_batches_write_no_rows(tmp_path):
+    written, groups = _written_row_groups(tmp_path / "groups.parquet", [])
+    assert written == 0
+    assert groups == []
+
+
 def test_load_stamps_round_trips(tmp_path):
     path = tmp_path / "artifact.parquet"
     _write(path, _valid_metadata())

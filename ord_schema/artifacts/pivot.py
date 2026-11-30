@@ -814,8 +814,9 @@ def write_pivot(
 
     One artifact holds one level of one projection, because the levels have different
     schemas and a reader globs the one it wants. The rows stream out of DuckDB a batch
-    at a time, so the caller holds a batch of a level that explodes -- a corpus of long
-    measurement lists -- rather than the whole level. DuckDB holds more, under its own
+    at a time and are written a row group at a time, so the caller holds under two
+    groups of a level that explodes -- a corpus of long measurement lists -- rather
+    than the whole level. DuckDB holds more, under its own
     memory limit rather than the caller's: the sort that orders the rows holds the
     whole level, and ``stage`` holds each ancestor whole, repeated fields and all.
 
@@ -832,8 +833,8 @@ def write_pivot(
         source_dataset_id: Source dataset ID to stamp, if the caller already read one.
             Taken from the projection's stamps when omitted.
         compression: Parquet codec, any name ``pq.ParquetWriter`` accepts.
-        row_group_size: Rows per output row group, which is also how many elements the
-            caller holds at a time.
+        row_group_size: Rows per output row group, all but the last full whatever
+            batches DuckDB returns; the caller holds under two groups' worth at a time.
         counts: What ``count_levels`` read off ``source``, where the caller has already
             counted. Counted here when omitted. A build deriving every level counts
             them together, since one query answers for all of them at the cost of
@@ -909,15 +910,9 @@ def write_pivot(
                 reader = connection.sql(
                     f"{stage(connection, level, 'reactions')} ORDER BY {key}"
                 ).to_arrow_reader(row_group_size)
-                for batch in reader:
-                    # Cast rather than trust: DuckDB's own widths are its business, and
-                    # the artifact's schema is a promise to whoever reads it later.
-                    writer.write_table(
-                        pa.Table.from_batches([batch])
-                        .cast(schema(level))
-                        .replace_schema_metadata(metadata)
-                    )
-                    written += batch.num_rows
+                written = base.write_row_groups(
+                    writer, reader, schema(level), metadata, row_group_size
+                )
             if written != element_count:
                 # Raised inside the atomic write, so the rejected artifact is removed
                 # rather than published: one that reached the destination would be
