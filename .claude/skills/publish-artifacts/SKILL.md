@@ -1,6 +1,6 @@
 ---
 name: publish-artifacts
-description: Use when publishing derived artifacts (projections, structures, pivots, occurrences) to the ord-artifacts Hugging Face repository, adding a new ord-data dataset to the published artifacts, re-deriving after an RDKit upgrade or an ARTIFACT_SCHEMA_VERSION bump, running ord_schema.scripts.upload_artifacts, or updating the ord-artifacts dataset card.
+description: Use when publishing derived artifacts (projections, structures, arrivals, pivots, occurrences) to the ord-artifacts Hugging Face repository, adding a new ord-data dataset to the published artifacts, re-deriving after an RDKit upgrade or an ARTIFACT_SCHEMA_VERSION bump, running ord_schema.scripts.upload_artifacts, or updating the ord-artifacts dataset card.
 ---
 
 # Publishing derived artifacts

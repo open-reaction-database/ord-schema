@@ -134,7 +134,10 @@ def _stage(
     log_dir: pathlib.Path,
     env: dict[str, str],
 ) -> None:
-    """Runs a stage's commands ``jobs`` at a time, in order, and exits if any fails.
+    """Runs a stage's commands ``jobs`` at a time and exits if any of them failed.
+
+    Every command runs to its end, so one failure leaves the stage's other outputs
+    written; the exit comes after the last.
 
     Args:
         name: The stage's name, for the summary line.
@@ -226,7 +229,7 @@ def main() -> None:
     parser.add_argument(
         "--jobs",
         type=int,
-        default=os.cpu_count(),
+        default=os.cpu_count() or 1,
         help="Single-threaded processes to run at once in the per-file stages",
     )
     parser.add_argument(

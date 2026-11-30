@@ -25,7 +25,8 @@ Each matched row's value columns are compared by DuckDB hash, struct fields expa
 three levels deep, so a change inside ``provenance.record_created.time`` counts against
 that leaf and each struct above it. Lists and maps count as one value. Rows without a
 match in the other tree count as only old or only new, and files in only one tree are
-listed rather than compared.
+listed rather than compared. Columns in only one tree's schema are listed rather than
+compared; a struct whose fields changed differs in every row.
 
 Prints one block per artifact kind, one per level or indexed path for pivots and
 occurrences, naming only the columns that changed; ``--output`` also writes every
@@ -36,7 +37,7 @@ import argparse
 import collections
 import json
 import pathlib
-from typing import Any
+from typing import Any, NamedTuple
 
 import duckdb
 import pyarrow as pa
@@ -45,6 +46,17 @@ import pyarrow.parquet as pq
 _KINDS = ("projections", "structures", "arrivals", "pivots", "occurrences")
 _NESTED_KINDS = ("pivots", "occurrences")
 _STRUCT_DEPTH = 3
+
+
+class _Comparison(NamedTuple):
+    """How one file differs from its namesake in the other tree."""
+
+    rows: int
+    only_old: int
+    only_new: int
+    columns: dict[str, int]
+    columns_only_old: list[str]
+    columns_only_new: list[str]
 
 
 def _literal(value: str) -> str:
@@ -100,7 +112,7 @@ def _compare_files(
     kind: str,
     old: pathlib.Path,
     new: pathlib.Path,
-) -> tuple[int, int, int, dict[str, int]]:
+) -> _Comparison:
     """Compares one file with its namesake in the other tree.
 
     Args:
@@ -110,10 +122,19 @@ def _compare_files(
         new: The file in the new tree.
 
     Returns:
-        ``(rows matched, rows only in old, rows only in new, changed rows per
-        column)``.
+        Rows matched, rows in only one file, changed rows per column both files hold,
+        and the columns only one file holds.
+
+    Raises:
+        ValueError: If the files key their rows on different columns.
     """
-    keys, values = _layout(kind, pq.read_schema(new))
+    old_keys, old_values = _layout(kind, pq.read_schema(old))
+    keys, new_values = _layout(kind, pq.read_schema(new))
+    if old_keys != keys:
+        raise ValueError(f"{old} and {new} key their rows on different columns")
+    old_labels = {label for label, _ in old_values}
+    new_labels = {label for label, _ in new_values}
+    values = [(label, sql) for label, sql in new_values if label in old_labels]
     selected = ", ".join(f'"{key}" AS k{i}' for i, key in enumerate(keys))
     selected += "".join(f", hash({sql}) AS c{i}" for i, (_, sql) in enumerate(values))
     join = " AND ".join(f"o.k{i} IS NOT DISTINCT FROM n.k{i}" for i in range(len(keys)))
@@ -134,11 +155,13 @@ def _compare_files(
     """  # noqa: S608, E501
     row = connection.execute(query).fetchone()
     assert row is not None  # an aggregate always returns one row
-    return (
-        row[0],
-        row[1],
-        row[2],
-        {label: row[3 + i] for i, (label, _) in enumerate(values)},
+    return _Comparison(
+        rows=row[0],
+        only_old=row[1],
+        only_new=row[2],
+        columns={label: row[3 + i] for i, (label, _) in enumerate(values)},
+        columns_only_old=sorted(old_labels - new_labels),
+        columns_only_new=sorted(new_labels - old_labels),
     )
 
 
@@ -152,7 +175,8 @@ def compare(old_root: pathlib.Path, new_root: pathlib.Path) -> dict[str, Any]:
     Returns:
         Per kind, the files only in either tree and, per group (the kind itself, or a
         pivot level or indexed path), files compared, files changed, rows matched, rows
-        only in either tree, and changed rows per column.
+        only in either tree, changed rows per column, and the columns only one tree's
+        files hold.
     """
     connection = duckdb.connect()
     report: dict[str, Any] = {}
@@ -173,25 +197,38 @@ def compare(old_root: pathlib.Path, new_root: pathlib.Path) -> dict[str, Any]:
                 "only_old": 0,
                 "only_new": 0,
                 "columns": collections.Counter(),
+                "columns_only_old": set(),
+                "columns_only_new": set(),
             }
         )
         for relative in sorted(old.keys() & new.keys()):
             group = groups[relative.split("/")[0] if kind in _NESTED_KINDS else kind]
-            matched, only_old, only_new, columns = _compare_files(
-                connection, kind, old[relative], new[relative]
-            )
+            result = _compare_files(connection, kind, old[relative], new[relative])
             group["files"] += 1
-            group["rows"] += matched
-            group["only_old"] += only_old
-            group["only_new"] += only_new
-            group["columns"].update(columns)
-            if only_old or only_new or any(columns.values()):
+            group["rows"] += result.rows
+            group["only_old"] += result.only_old
+            group["only_new"] += result.only_new
+            group["columns"].update(result.columns)
+            group["columns_only_old"].update(result.columns_only_old)
+            group["columns_only_new"].update(result.columns_only_new)
+            if (
+                result.only_old
+                or result.only_new
+                or any(result.columns.values())
+                or result.columns_only_old
+                or result.columns_only_new
+            ):
                 group["files_changed"] += 1
         report[kind] = {
             "only_old_files": sorted(old.keys() - new.keys()),
             "only_new_files": sorted(new.keys() - old.keys()),
             "groups": {
-                name: {**group, "columns": dict(group["columns"])}
+                name: {
+                    **group,
+                    "columns": dict(group["columns"]),
+                    "columns_only_old": sorted(group["columns_only_old"]),
+                    "columns_only_new": sorted(group["columns_only_new"]),
+                }
                 for name, group in sorted(groups.items())
             },
         }
@@ -208,7 +245,13 @@ def _print(report: dict[str, Any]) -> None:
         unchanged = 0
         for name, group in result["groups"].items():
             changed = {label: n for label, n in group["columns"].items() if n}
-            if not (changed or group["only_old"] or group["only_new"]):
+            if not (
+                changed
+                or group["only_old"]
+                or group["only_new"]
+                or group["columns_only_old"]
+                or group["columns_only_new"]
+            ):
                 unchanged += 1
                 continue
             print(
@@ -216,6 +259,9 @@ def _print(report: dict[str, Any]) -> None:
                 f" {group['rows']:,} rows matched, {group['only_old']:,} only old,"
                 f" {group['only_new']:,} only new"
             )
+            for side in ("columns_only_old", "columns_only_new"):
+                for label in group[side]:
+                    print(f"    {side.replace('_', ' ')}: {label}")
             for label, count in changed.items():
                 print(f"    {label}: {count:,} ({count / group['rows']:.2%})")
         if unchanged:
