@@ -681,7 +681,7 @@ def test_a_schema_bump_makes_every_artifact_stale(tmp_path, monkeypatch):
 _GOLDEN_SCHEMA_VERSION = "1"
 _GOLDEN_OUTPUT = {
     "projection": "c2433bce97d33545cb8d828d216550da9631d8c704e7103da840fbd926845dd8",
-    "structures": "3c397cfc3ba2b8e0debd9b725ada6d119551e42aa7c20bf9791983e679ce7158",
+    "structures": "f281e64eebe1cafc3294454bd312b532a8cca5cfecc9ae20d973aa396313282e",
     "arrivals": "d30f6710e8fbf5f2b1d11793c4de66b8d7b3bc3195e9fd83771627ad78f0d432",
     "pivot": "c5e0ba5aa7a58a7e3839ddae0dfea32bcb518704b5f63959b1b40e710140b693",
     "occurrences": "d0617c0972b1c054c5f4507760cc53e055eb5cfd1336b0279e700a3c0a8c1118",
@@ -689,7 +689,7 @@ _GOLDEN_OUTPUT = {
 # The RDKit those hashes were derived under. An RDKit upgrade can change canonical
 # SMILES and fingerprints, but ord.rdkit_version already makes every artifact stale
 # then, so its hashes move without a schema bump.
-_GOLDEN_RDKIT = "2026.03.5"
+_GOLDEN_RDKIT = "2026.09.3"
 
 # One reaction setting nearly every field, and 80 real ones with slash-format dates.
 _GOLDEN_FIXTURES = ("full.pbtxt", "ord-nielsen-example.pbtxt")
