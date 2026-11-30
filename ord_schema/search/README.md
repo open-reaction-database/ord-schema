@@ -968,8 +968,8 @@ print(compiled.literals)  # {'literal_0': 'SOLVENT'} -- bind these
 
 ```sql
 SELECT reaction_id FROM reactions
-WHERE coalesce(len(list_filter(flatten(list_transform(map_values(inputs), x -> x.components)),
-                               e0 -> e0.reaction_role = $literal_0)) > 0, false)
+WHERE coalesce(len(list_filter(flatten(list_transform(map_values(inputs), lambda x: x.components)),
+                               lambda e0: e0.reaction_role = $literal_0)) > 0, false)
 LIMIT 100
 ```
 

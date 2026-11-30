@@ -483,7 +483,7 @@ def resolve(
         if expression is None:
             expression = part if root is None else f"{root}.{part}"
         elif repeated:
-            expression = f"list_transform({expression}, x -> x.{part})"
+            expression = f"list_transform({expression}, lambda x: x.{part})"
         else:
             expression = f"{expression}.{part}"
         inner = field.type
@@ -892,7 +892,9 @@ _REDUCERS = {
     "max": "list_max({expression})",
     "avg": "list_avg({expression})",
     "sum": "list_sum({expression})",
-    "count": "coalesce(len(list_filter({expression}, value -> value IS NOT NULL)), 0)",
+    "count": (
+        "coalesce(len(list_filter({expression}, lambda value: value IS NOT NULL)), 0)"
+    ),
 }
 
 # `count` over each value once. list_distinct drops the nulls as well as the repeats.
@@ -1476,12 +1478,12 @@ def _quantifier(
     if node.op == "exists":
         return (
             f"coalesce(len(list_filter({resolved.expression}, "
-            f"{variable} -> {body})) > 0, false)"
+            f"lambda {variable}: {body})) > 0, false)"
         )
     # No counterexample, which is vacuously true of a level with no elements.
     return (
         f"coalesce(len(list_filter({resolved.expression}, "
-        f"{variable} -> NOT ({body}))) = 0, true)"
+        f"lambda {variable}: NOT ({body}))) = 0, true)"
     )
 
 
@@ -2005,12 +2007,13 @@ def _filtered_elements(
         1,
         routing,
     )
-    expression = f"list_filter({elements.expression}, {_REDUCTION_ALIAS} -> {body})"
+    expression = (
+        f"list_filter({elements.expression}, lambda {_REDUCTION_ALIAS}: {body})"
+    )
     if not remainder:
         return expression
-    return (
-        f"list_transform({expression}, x -> {_descended('x', element_type, remainder)})"
-    )
+    descended = _descended("x", element_type, remainder)
+    return f"list_transform({expression}, lambda x: {descended})"
 
 
 def _reduced(

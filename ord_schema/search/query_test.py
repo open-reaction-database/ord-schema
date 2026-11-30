@@ -17,6 +17,7 @@
 import datetime
 import json
 import re
+import typing
 import warnings
 
 import duckdb
@@ -56,7 +57,7 @@ def test_a_scalar_path_reaches_a_leaf():
 def test_a_map_becomes_a_list_of_its_values():
     resolved = query.resolve("inputs.components")
     assert resolved.expression == (
-        "flatten(list_transform(map_values(inputs), x -> x.components))"
+        "flatten(list_transform(map_values(inputs), lambda x: x.components))"
     )
     assert resolved.repeated
 
@@ -895,7 +896,7 @@ def _measured_type(measure) -> pa.DataType:
     connection = duckdb.connect()
     connection.register(query.TABLE, query.SCHEMA.empty_table())
     try:
-        table = connection.execute(compiled.sql, compiled.literals).to_arrow_table()
+        table = connection.sql(compiled.sql, params=compiled.literals).to_arrow_table()
     finally:
         connection.close()
     return table.schema.field("measured").type
@@ -1096,7 +1097,7 @@ def test_no_expressible_query_needs_a_join_or_recursion():
         query.Comparison,
         query.NullCheck,
     ):
-        operators.update(member.model_fields["op"].annotation.__args__)
+        operators.update(typing.get_args(member.model_fields["op"].annotation))
     assert operators == {
         "and",
         "or",
@@ -1305,7 +1306,7 @@ def test_grouping_by_a_timestamp_groups_by_day():
     connection = duckdb.connect()
     connection.register(query.TABLE, query.SCHEMA.empty_table())
     try:
-        table = connection.execute(compiled.sql).to_arrow_table()
+        table = connection.sql(compiled.sql).to_arrow_table()
     finally:
         connection.close()
     assert table.schema.field(_WHEN).type == pa.date32()
@@ -1338,7 +1339,7 @@ def test_counting_distinct_timestamps_counts_days():
 def test_a_reduced_timestamp_reads_each_element_as_its_day():
     compiled = _compile({"order_by": [{"key": {"reduce": "max", "path": _MODIFIED}}]})
     assert "ORDER BY list_max(CAST(list_transform(" in compiled.sql
-    assert compiled.sql.endswith("x -> x.timestamp) AS DATE[]))")
+    assert compiled.sql.endswith("lambda x: x.timestamp) AS DATE[]))")
     assert _run(compiled) == []
 
 
@@ -1351,7 +1352,7 @@ _EDITED_FOR_A_FIX = {
 
 def test_a_filtered_reduction_over_the_lists_reads_each_timestamp_as_its_day():
     compiled = _compile({"order_by": [{"key": _EDITED_FOR_A_FIX}]})
-    assert "x -> CAST(x.time.timestamp AS DATE)))" in compiled.sql
+    assert "lambda x: CAST(x.time.timestamp AS DATE)))" in compiled.sql
     assert _run(compiled) == []
 
 
@@ -2133,14 +2134,14 @@ def test_a_filtered_reduction_narrows_the_list_before_reducing():
     # filtering percentages could not see the type the question asks about.
     sql = _pivot_sql(_filtered(_YIELD))
     assert "list_filter(flatten(" in sql
-    assert "r0 -> r0.type = $literal_0" in sql
-    assert sql.index("list_filter(flatten(") < sql.index("x -> x.percentage")
+    assert "lambda r0: r0.type = $literal_0" in sql
+    assert sql.index("list_filter(flatten(") < sql.index("lambda x: x.percentage")
 
 
 def test_an_unfiltered_reduction_reduces_every_element():
     # count filters the nulls whether or not a where narrows the elements, so the tell
     # is the bound variable rather than the presence of a list_filter.
-    assert "r0 ->" not in _pivot_sql(_filtered())
+    assert "lambda r0:" not in _pivot_sql(_filtered())
 
 
 @pytest.mark.parametrize("name", ["thf", "acetic acid"])
