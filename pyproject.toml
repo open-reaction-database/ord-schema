@@ -32,6 +32,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
 ]
 dependencies = [
@@ -46,6 +47,8 @@ dependencies = [
     # with CPython 3.14 wheels, and this package claims to support 3.14, so a floor
     # below it would send anyone installing there into a source build.
     "rdkit>=2025.03.4",
+    # 2026.03.6 is the first release with CPython 3.15 wheels, for the same reason.
+    "rdkit>=2026.03.6; python_version >= '3.15'",
     "tqdm>=4.61.2",
 ]
 

@@ -17,6 +17,7 @@
 import datetime
 import json
 import re
+import typing
 import warnings
 
 import duckdb
@@ -1096,7 +1097,7 @@ def test_no_expressible_query_needs_a_join_or_recursion():
         query.Comparison,
         query.NullCheck,
     ):
-        operators.update(member.model_fields["op"].annotation.__args__)
+        operators.update(typing.get_args(member.model_fields["op"].annotation))
     assert operators == {
         "and",
         "or",
