@@ -594,9 +594,9 @@ SELECT
         list_transform(
             list_filter(
                 from_json(asks.attempts, '["JSON"]'),
-                attempt -> json_extract(attempt, '$.error') = 'null'::JSON
+                lambda attempt: json_extract(attempt, '$.error') = 'null'::JSON
             ),
-            attempt -> json_extract_string(attempt, '$.translation')
+            lambda attempt: json_extract_string(attempt, '$.translation')
         )
     ) AS translation,
     verdicts.thumb['value'] AS thumb,

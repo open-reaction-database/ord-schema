@@ -114,9 +114,10 @@ reproducible from the projection alone.
       -- fast
       SELECT reaction_id FROM p
       WHERE len(list_filter(
-              flatten(list_transform(map_values(inputs), i -> i.components)),
-              c -> len(list_filter(c.identifiers,
-                                   x -> x.type = 'NAME' AND x.value = 'THF')) > 0)) > 0
+              flatten(list_transform(map_values(inputs), lambda i: i.components)),
+              lambda c: len(list_filter(
+                  c.identifiers,
+                  lambda x: x.type = 'NAME' AND x.value = 'THF')) > 0)) > 0
 
       -- same answer, does not finish
       SELECT DISTINCT reaction_id
