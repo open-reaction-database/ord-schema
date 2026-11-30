@@ -20,7 +20,7 @@ from ord_schema.search import query, sql
 
 _LAMBDA_QUERY = (
     "SELECT reaction_id FROM reactions WHERE len(list_filter(flatten(list_transform("
-    "map_values(inputs), i -> i.components)), c -> c.smiles = $thf)) > 0"
+    "map_values(inputs), lambda i: i.components)), lambda c: c.smiles = $thf)) > 0"
 )
 _UNNEST_QUERY = (
     "SELECT DISTINCT reaction_id FROM reactions, UNNEST(map_values(inputs)) t(i), "
@@ -105,7 +105,7 @@ def test_validation_needs_no_data():
     sql.validate(
         "SELECT reaction_id FROM reactions "
         "WHERE list_contains(list_transform(coalesce(outcomes, []), "
-        "o -> o.reaction_time_seconds), 3600.0)"
+        "lambda o: o.reaction_time_seconds), 3600.0)"
     )
 
 
