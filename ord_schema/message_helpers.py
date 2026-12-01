@@ -1116,6 +1116,7 @@ def set_dative_bonds(
                 ):
                     edit_mol.RemoveBond(nbr.GetIdx(), metal.GetIdx())
                     edit_mol.AddBond(nbr.GetIdx(), metal.GetIdx(), Chem.BondType.DATIVE)
+                    edit_mol.UpdatePropertyCache(strict=False)
 
             # Handles atoms other than carbon (P, N, O, S, etc.)
             # Converts atom-metal bond to dative if bonds to atom
@@ -1131,6 +1132,7 @@ def set_dative_bonds(
                 ):
                     edit_mol.RemoveBond(nbr.GetIdx(), metal.GetIdx())
                     edit_mol.AddBond(nbr.GetIdx(), metal.GetIdx(), Chem.BondType.DATIVE)
+                    edit_mol.UpdatePropertyCache(strict=False)
 
     return edit_mol.GetMol()
 

@@ -576,6 +576,17 @@ class TestSetDativeBonds:
         assert bond_types[frozenset(["N", "Pd"])] == Chem.BondType.DATIVE
         assert bond_types[frozenset(["P", "Pd"])] == Chem.BondType.DATIVE
 
+    def test_set_dative_bonds_bridging_phosphide(self):
+        # A P atom bound to two metals is converted without a valence crash.
+        mol = Chem.MolFromSmiles("Cl[Pd]1P(C)(C)[Pd](Cl)P(C)(C)1")
+        dative_mol = message_helpers.set_dative_bonds(mol)
+        n_dative = sum(
+            b.GetBondType() == Chem.BondType.DATIVE for b in dative_mol.GetBonds()
+        )
+        assert n_dative > 0
+        for atom in dative_mol.GetAtoms():
+            atom.GetValence(Chem.ValenceType.EXPLICIT)  # Raises if the cache is stale.
+
 
 _ROUND_TRIP_SUFFIXES = [
     ".pbtxt",
