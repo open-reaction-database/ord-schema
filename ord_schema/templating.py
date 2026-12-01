@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from typing import BinaryIO
 
 import pandas as pd
-from google.protobuf import text_format
+from google.protobuf import text_encoding, text_format
 
 import ord_schema
 from ord_schema import validations
@@ -96,7 +96,12 @@ def _fill_template(
     for pattern, value in substitutions.items():
         if pd.isna(value):
             check_null = True
-        string = string.replace(pattern, repr(value).strip("'"))
+            replacement = "nan"
+        elif isinstance(value, str):
+            replacement = text_encoding.CEscape(value, as_utf8=False)
+        else:
+            replacement = repr(value)
+        string = string.replace(pattern, replacement)
     try:
         reaction = text_format.Parse(string, reaction_pb2.Reaction())
     except text_format.ParseError as error:
@@ -114,10 +119,17 @@ def _fill_template(
                     message.components.remove(component)
                     continue
                 kind = component.amount.WhichOneof("kind")
-                if kind is not None and _is_null(getattr(component.amount, kind).value):
+                if (
+                    kind is not None
+                    and kind != "unmeasured"
+                    and _is_null(getattr(component.amount, kind).value)
+                ):
                     message.components.remove(component)
         for key in list(reaction.inputs.keys()):
-            if not reaction.inputs[key].components:
+            if (
+                not reaction.inputs[key].components
+                and not reaction.inputs[key].crude_components
+            ):
                 del reaction.inputs[key]
     return reaction
 

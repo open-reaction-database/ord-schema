@@ -98,6 +98,48 @@ def test_valid_templating_escapes(valid_reaction):
     assert dataset == expected_dataset
 
 
+def test_valid_templating_names_with_primes_and_quotes(valid_reaction):
+    names = ["N,N'-dimethylformamide", "2,2'-bipyridine", '1,1\'-binaphthyl "racemic"']
+    valid_reaction.inputs["in"].components[0].identifiers.add(
+        type="NAME", value="$chemical_name$"
+    )
+    template_string = text_format.MessageToString(valid_reaction)
+    df = pd.DataFrame.from_dict({"chemical_name": names})
+    dataset = templating.generate_dataset(
+        name="test", description="test", template_string=template_string, df=df
+    )
+    assert [
+        rxn.inputs["in"].components[0].identifiers[1].value for rxn in dataset.reactions
+    ] == names
+
+
+def test_missing_values_preserve_unmeasured_and_crude_inputs(valid_reaction):
+    catalyst = valid_reaction.inputs["catalyst"].components.add()
+    catalyst.identifiers.add(type="SMILES", value="[Pd]")
+    catalyst.reaction_role = reaction_pb2.ReactionRole.CATALYST
+    catalyst.amount.unmeasured.type = reaction_pb2.UnmeasuredAmount.CATALYTIC
+    valid_reaction.inputs["crude"].crude_components.add(
+        reaction_id="ord-step1", has_derived_amount=True
+    )
+    optional = valid_reaction.inputs["optional"].components.add()
+    optional.identifiers.add(type="SMILES", value="$opt_smiles$")
+    optional.amount.mass.value = 1.0
+    optional.amount.mass.units = reaction_pb2.Mass.GRAM
+    template_string = text_format.MessageToString(valid_reaction)
+    df = pd.DataFrame({"opt_smiles": [float("nan"), "C"]})
+    dataset = templating.generate_dataset(
+        name="test",
+        description="test",
+        template_string=template_string,
+        df=df,
+        validate=False,
+    )
+    assert "optional" not in dataset.reactions[0].inputs
+    assert "catalyst" in dataset.reactions[0].inputs
+    assert "crude" in dataset.reactions[0].inputs
+    assert "optional" in dataset.reactions[1].inputs
+
+
 @pytest.mark.parametrize("suffix", [".csv", ".xlsx"])
 def test_load_spreadsheet(suffix, tmp_path):
     df = pd.DataFrame.from_dict(
