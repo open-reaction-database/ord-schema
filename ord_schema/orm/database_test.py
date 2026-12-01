@@ -41,7 +41,7 @@ from ord_schema.orm.database import (
 )
 from ord_schema.orm.mappers import Mappers, to_proto
 from ord_schema.orm.public_mappers import DatasetMetadata
-from ord_schema.proto import reaction_pb2
+from ord_schema.proto import dataset_pb2, reaction_pb2
 
 
 def test_orm(test_session):
@@ -61,6 +61,33 @@ def test_orm(test_session):
         for result in results
     ]
     assert len(reactions) == 12
+
+
+def test_repeated_scalars_round_trip(prepared_engine):
+    """Repeated strings and floats survive a load as arrays."""
+    dataset = load_dataset(
+        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
+        as_dataset=True,
+    )
+    reaction = dataset.reactions[0]
+    measurement = reaction.outcomes[0].products[0].measurements[0]
+    measurement.mass_spec_details.eic_masses.extend([1.5, 2.5])
+    provenance = reaction.provenance
+    # The comma, braces and quotes are syntax in a PostgreSQL array literal.
+    provenance.primary_source.organizations.extend(["Assignee A", 'B, {C} "D"'])
+    provenance.additional_sources.add(
+        role=reaction_pb2.Publication.OTHER_VERSION, organizations=["Assignee E"]
+    )
+    with Session(prepared_engine) as session:
+        add_dataset(dataset, session)
+        session.commit()
+    with Session(prepared_engine) as session:
+        row = session.scalars(select(Mappers.Dataset)).one()
+        loaded = cast(dataset_pb2.Dataset, to_proto(row))
+    # Rows come back in no particular order, so compare the edited reaction alone.
+    [result] = [r for r in loaded.reactions if r.reaction_id == reaction.reaction_id]
+    assert result.provenance == provenance
+    assert measurement in result.outcomes[0].products[0].measurements
 
 
 def test_delete_dataset(test_session):

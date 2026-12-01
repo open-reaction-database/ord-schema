@@ -199,11 +199,7 @@ def build_mapper(
     if add_key:
         attrs["key"] = Column(Text)  # Map key.
     for field in msg_desc.fields:
-        if field.name == "eic_masses":
-            attrs[field.name] = Column(ARRAY(Float))
-        elif field.name == "reaction_ids":
-            attrs[field.name] = Column(ARRAY(Text))
-        elif field.type == FieldDescriptor.TYPE_MESSAGE:
+        if field.type == FieldDescriptor.TYPE_MESSAGE:
             kwargs = {}
             if not message_helpers.is_repeated(field):
                 kwargs["uselist"] = False
@@ -227,6 +223,8 @@ def build_mapper(
                     inherit_schema=True,
                 )
             )
+        elif message_helpers.is_repeated(field):
+            attrs[field.name] = Column(ARRAY(_FIELD_TYPES[field.type]))
         else:
             attrs[field.name] = Column(_FIELD_TYPES[field.type])
     if message_type == dataset_pb2.Dataset:
