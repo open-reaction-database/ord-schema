@@ -1135,13 +1135,16 @@ def _stereo_groups(reaction_smiles: str):
     [
         "C[C@H](N)O.CCO>CO>C[C@H](N)OCC |o1:1|",
         "CCO.C[C@H](N)O>CO>C[C@H](N)OCC |o1:4|",
+        "(C[C@H](N)O.Cl).BrC>CO>C[C@H](N)OCC |o1:1|",
+        "BrC.(C[C@H](N)O.Cl)>CO>C[C@H](N)OCC |o1:3|",
     ],
 )
 def test_reaction_smiles_without_agents_reindexes_enhanced_stereochemistry(value):
     # Asserting the block is present is not enough: RDKit numbers the extension against
     # the order templates were added and then writes them sorted, so removing agents in
     # place left |o1:1| marking whichever atom landed at that index -- an achiral CH2 in
-    # the first case. Compare the atoms RDKit actually reads back.
+    # the first case, or an achiral O on a multi-fragment salt wrapped in (...) before
+    # RDKit sorts. Compare the atoms RDKit actually reads back.
     without_agents = message_helpers.reaction_smiles_without_agents(value)
     assert without_agents is not None
     assert "|o1:" in without_agents
@@ -1207,10 +1210,75 @@ def test_generate_reaction_smiles_keeps_enhanced_stereochemistry():
     # assembled from parsed components so RDKit emits one block with correct indices.
     reaction = reaction_pb2.Reaction(reaction_id="ord-0001")
     reaction.inputs["a"].components.append(_compound(cxsmiles="C[C@H](N)O |o1:1|"))
+    reaction.inputs["b"].components.append(_compound(smiles="CBr"))
     reaction.outcomes.add().products.add().identifiers.add(
         type="SMILES", value="C[C@H](N)OC"
     )
-    assert "|o1:" in message_helpers.generate_reaction_smiles(reaction)
+    generated = message_helpers.generate_reaction_smiles(reaction)
+    assert "|o1:" in generated
+    assert _stereo_groups(generated) == [(3, "CHI_TETRAHEDRAL_CCW")]
+
+
+def test_generate_reaction_smiles_reindexes_multifragment_and_dative_components():
+    # Multi-fragment salts sort with RDKit's outer (...) and dative complexes sort with
+    # inline -> rather than their component CXSMILES strings.
+    salt_reaction = reaction_pb2.Reaction(reaction_id="ord-0001")
+    salt_reaction.inputs["a"].components.append(
+        _compound(cxsmiles="C[C@H](N)O.Cl |o1:1|")
+    )
+    salt_reaction.inputs["b"].components.append(_compound(smiles="CBr"))
+    salt_reaction.outcomes.add().products.add().identifiers.add(
+        type="SMILES", value="CN[C@@H](C)O"
+    )
+    salt_smiles = message_helpers.generate_reaction_smiles(salt_reaction)
+    assert _stereo_groups(salt_smiles) == [(3, "CHI_TETRAHEDRAL_CCW")]
+    derived = message_helpers.derived_reaction_smiles(salt_reaction)
+    assert derived is not None
+    assert _stereo_groups(derived) == [(3, "CHI_TETRAHEDRAL_CCW")]
+
+    dative_reaction = reaction_pb2.Reaction(reaction_id="ord-0002")
+    dative_reaction.inputs["a"].components.append(
+        _compound(smiles="C[31P](C)(C)->[Pd](Cl)Cl")
+    )
+    dative_reaction.inputs["b"].components.append(_compound(smiles="C[31P](C)(C)=O"))
+    dative_reaction.outcomes.add().products.add().identifiers.add(
+        type="SMILES", value="CC"
+    )
+    dative_smiles = message_helpers.generate_reaction_smiles(dative_reaction)
+    parsed = rdChemReactions.ReactionFromSmarts(dative_smiles, useSmiles=True)
+    assert [Chem.MolToCXSmiles(mol) for mol in parsed.GetReactants()] == [
+        "C[31P](C)(C)[Pd]([Cl])[Cl] |C:1.3|",
+        "C[31P](C)(C)=O",
+    ]
+
+
+def test_generate_reaction_smiles_splits_multifragment_agents():
+    # Daylight/RDKit reaction SMILES forbids (...) in >agents>, so multi-fragment salts
+    # and complexes in agents must be emitted as dot-separated fragments that RDKit can
+    # parse back, keeping stoichiometry and fragment enhanced stereochemistry.
+    reaction = _reaction_with_components()
+    base = reaction.inputs["base"].components.add(reaction_role="REAGENT")
+    base.identifiers.add(type="SMILES", value="[Na+].[OH-]")
+    catalyst = reaction.inputs["cat"].components.add(reaction_role="CATALYST")
+    catalyst.identifiers.add(type="SMILES", value="CC(=O)[O-].CC(=O)[O-].[Pd+2]")
+    ligand = reaction.inputs["lig"].components.add(reaction_role="CATALYST")
+    ligand.identifiers.add(type="CXSMILES", value="C[C@H](N)O.Cl |o1:1|")
+    generated = message_helpers.generate_reaction_smiles(reaction)
+    assert (
+        message_helpers.get_reaction_smiles(reaction, generate_if_missing=True)
+        == generated
+    )
+    message_helpers.validate_reaction_smiles(generated)
+    parsed = rdChemReactions.ReactionFromSmarts(generated, useSmiles=True)
+    assert [Chem.MolToCXSmiles(mol) for mol in parsed.GetAgents()] == [
+        "CC(=O)[O-]",
+        "CC(=O)[O-]",
+        "C[C@H](N)O |o1:1|",
+        "Cl",
+        "[Na+]",
+        "[OH-]",
+        "[Pd+2]",
+    ]
 
 
 def test_derived_reaction_smiles_normalizes_a_recorded_identifier():
