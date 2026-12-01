@@ -803,9 +803,8 @@ def test_a_projection_replaced_while_it_is_counted_is_refused(
 def test_a_pivot_larger_than_one_batch_counts_every_batch(populated, tmp_path):
     # The rows are accumulated across batches and then checked against the count, so a
     # writer that streams more than one batch is the only shape where the accumulation
-    # can be wrong. One write_table per batch means one row group per batch, so the
-    # file says how many batches there were -- where the row count would only say that
-    # row_group_size was honored, which is DuckDB's business and not this test's.
+    # can be wrong. DuckDB returns no batch longer than row_group_size, so a file of
+    # more than one row group took more than one batch to write.
     output = tmp_path / "data.parquet"
     level_path = "inputs.components.analyses.data"
     counts = pivot.count_levels(populated, [level_path])
