@@ -227,6 +227,20 @@ def test_a_string_with_more_than_closers_after_it_stays_a_string():
     assert nl._coerce('{"a": "[Pd]"}]}') == {"a": "[Pd]"}
 
 
+def test_scalar_json_literals_stay_strings():
+    # Numeric IDs, vessel rows, and words that happen to be JSON scalars ("241",
+    # "true", "null", "NaN") are string values, not encoded predicates.
+    for literal in ("241", "1", "true", "false", "null", "NaN", "Infinity"):
+        assert nl._coerce(literal) == literal
+    client = _stub(
+        {"where": {"op": "eq", "path": "reaction_id", "value": {"literal": "241"}}}
+    )
+    assert (
+        _where(nl.translate("reaction 241", client=client, repair=False)).value.literal
+        == "241"
+    )
+
+
 def test_a_tree_returned_as_an_object_is_understood_too():
     client = _stub({"where": _SOLVENT})
     assert _where(nl.translate("solvent reactions", client=client)).op == "exists"

@@ -330,12 +330,13 @@ def _coerce(value: Any) -> Any:
     Returns:
         The same structure, with any JSON-encoded string replaced by what it encodes.
     """
-    if isinstance(value, str):
+    if isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+        stripped = value.strip()
         try:
-            decoded, end = json.JSONDecoder().raw_decode(value.strip())
+            decoded, end = json.JSONDecoder().raw_decode(stripped)
         except json.JSONDecodeError:
             return value
-        if value.strip()[end:].strip(" \t\n\r}]"):
+        if stripped[end:].strip(" \t\n\r}]"):
             return value
         return _coerce(decoded)
     if isinstance(value, dict):
