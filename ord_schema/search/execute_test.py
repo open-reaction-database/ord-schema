@@ -6330,6 +6330,15 @@ class TestFirstCommitsAlone:
         assert "this query reads the arrivals" in _messages(caplog)
         assert "this query reads the arrivals alone" not in _messages(caplog)
 
+    def test_a_measure_named_arrivals_does_not_read_the_arrivals(self, corpus, caplog):
+        request = query.Query.model_validate(
+            {"aggregate": {"measures": [{"fn": "count", "name": "arrivals"}]}}
+        )
+        with caplog.at_level(logging.INFO, logger=execute.logger.name):
+            answer = corpus.search(request)
+        assert answer.column_names == ["arrivals"]
+        assert "this query reads the projection alone" in _messages(caplog)
+
 
 _PYRIDINE_AS_REACTANT = _exists(
     {
