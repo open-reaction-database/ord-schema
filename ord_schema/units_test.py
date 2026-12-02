@@ -448,6 +448,21 @@ def test_every_unit_converts_to_every_other(resolver, message_type):
 
 
 @pytest.mark.parametrize(
+    "message_type", _UNITED_MESSAGE_TYPES, ids=lambda t: t.__name__
+)
+def test_unspecified_units_do_not_convert(resolver, message_type):
+    """UNSPECIFIED is rejected as either source or target for every united message."""
+    unspecified = message_type().UNSPECIFIED
+    valid = next(iter(_unit_enum_values(message_type)))
+    with pytest.raises(KeyError):
+        resolver.convert(message_type(value=500.0, units=unspecified), valid)
+    with pytest.raises(KeyError):
+        resolver.convert(message_type(value=500.0, units=valid), unspecified)
+    with pytest.raises(KeyError):
+        resolver.convert(message_type(value=500.0, units=unspecified), unspecified)
+
+
+@pytest.mark.parametrize(
     ("message", "target", "expected"),
     [
         # An offset scale: the precision converts by the ratio alone, so the same
