@@ -579,7 +579,7 @@ def test_a_measure_named_true_orders_by_the_measure(descending):
                     "value": {"literal": "hot"},
                 }
             },
-            "compared against a string",
+            "compared against 'hot', which is not a number",
         ),
         (
             {
@@ -1161,6 +1161,64 @@ def test_a_recorded_date_is_answered_by_its_timestamp_not_its_spelling(path):
     with pytest.raises(query.QueryError, match="internal"):
         query.resolve(path)
     assert query.resolve(path.replace(".value", ".timestamp")).type == pa.date32()
+
+
+@pytest.mark.parametrize(
+    ("path", "literal", "expected"),
+    [
+        ("conditions.temperature.setpoint_kelvin", "300", 300),
+        ("conditions.temperature.setpoint_kelvin", "298.15", 298.15),
+        ("conditions.temperature.setpoint_kelvin", "-1.5e2", -150.0),
+        ("conditions.stirring.rate.rpm", "600", 600),
+        ("conditions.reflux", "true", True),
+        ("conditions.reflux", "false", False),
+    ],
+)
+def test_a_quoted_literal_binds_as_what_its_column_holds(path, literal, expected):
+    # A model quotes a number or a boolean it means, and the column's type says which,
+    # as a date column's says a string is a day.
+    compiled = _compile(
+        {"where": {"op": "eq", "path": path, "value": {"literal": literal}}}
+    )
+    assert compiled.literals == {"literal_0": expected}
+    assert type(compiled.literals["literal_0"]) is type(expected)
+    assert _run(compiled) == []
+
+
+def test_a_quoted_number_compared_against_text_stays_text():
+    compiled = _compile(
+        {"where": {"op": "eq", "path": "reaction_id", "value": {"literal": "241"}}}
+    )
+    assert compiled.literals == {"literal_0": "241"}
+
+
+@pytest.mark.parametrize(
+    ("path", "literal", "what"),
+    [
+        # JSON's spelling of a number and nothing looser: no special values, no
+        # surrounding whitespace, no digit separators, nothing too large to represent.
+        ("conditions.temperature.setpoint_kelvin", "NaN", "not a number"),
+        ("conditions.temperature.setpoint_kelvin", "Infinity", "not a number"),
+        ("conditions.temperature.setpoint_kelvin", " 300", "not a number"),
+        ("conditions.temperature.setpoint_kelvin", "1_000", "not a number"),
+        ("conditions.temperature.setpoint_kelvin", "1e400", "not a number"),
+        pytest.param(
+            "conditions.temperature.setpoint_kelvin",
+            "1" * 5000,
+            "not a number",
+            id="more-digits-than-int-reads",
+        ),
+        ("conditions.reflux", "True", "neither true nor false"),
+        ("conditions.reflux", "1", "neither true nor false"),
+    ],
+)
+def test_a_quoted_literal_its_column_cannot_read_is_refused(path, literal, what):
+    payload = {"where": {"op": "eq", "path": path, "value": {"literal": literal}}}
+    with pytest.raises(
+        query.QueryError,
+        match=re.escape(f"compared against {literal!r}, which is {what}"),
+    ):
+        _compile(payload)
 
 
 _WHEN = "provenance.record_created.time.timestamp"

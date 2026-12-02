@@ -249,15 +249,9 @@ def write_occurrences(
             reader = connection.sql(_select(level, remainder)).to_arrow_reader(
                 row_group_size
             )
-            for batch in reader:
-                # Cast rather than trust: DuckDB's own widths are its business, and the
-                # artifact's schema is a promise to whoever reads it later.
-                writer.write_table(
-                    pa.Table.from_batches([batch])
-                    .cast(SCHEMA)
-                    .replace_schema_metadata(metadata)
-                )
-                written += batch.num_rows
+            written = base.write_row_groups(
+                writer, reader, SCHEMA, metadata, row_group_size
+            )
     finally:
         connection.close()
     logger.info("%s: %d occurrences at %s", source, written, path)

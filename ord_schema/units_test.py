@@ -534,11 +534,20 @@ def test_precision_without_a_value_is_null_for_every_conversion_kind(message):
             10000.0,
             100.01,
         ),
-        # The interval reaches zero, so it inverts to an unbounded one. The value still
-        # converts, and losing it to a precision that cannot be stated would be worse.
+        # The interval reaches or crosses zero, so it inverts to an unbounded one. The
+        # value still converts, and losing it to a precision that cannot be stated would
+        # be worse.
         (
             reaction_pb2.Wavelength(
                 value=100, precision=100, units=reaction_pb2.Wavelength.WAVENUMBER
+            ),
+            "nm",
+            100000.0,
+            None,
+        ),
+        (
+            reaction_pb2.Wavelength(
+                value=100, precision=150, units=reaction_pb2.Wavelength.WAVENUMBER
             ),
             "nm",
             100000.0,
