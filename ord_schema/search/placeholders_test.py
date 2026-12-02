@@ -52,9 +52,12 @@ def test_the_schema_states_the_text_bounds():
     ("text", "expected"),
     [
         ("c1ccccc1Br", _COMPOUND_SMILES),
+        ("CN->[Pd](Cl)Cl", _COMPOUND_SMILES),
         ("c1ccccc1*", _COMPOUND_SMARTS),
         ("[c;R1]-[Br,I]", _COMPOUND_SMARTS),
+        ("[c;R1]->[Pd]", _COMPOUND_SMARTS),
         ("C(=O)Cl.N>>C(=O)N", _REACTION_SMARTS),
+        ("CN->[Pd](Cl)Cl.C=C>>CCN", _REACTION_SMARTS),
     ],
 )
 def test_classify(text, expected):
@@ -63,7 +66,10 @@ def test_classify(text, expected):
     )
 
 
-@pytest.mark.parametrize("text", ["2-pyridone", "Pd(OAc)2", "CO2", "70%"])
+@pytest.mark.parametrize(
+    "text",
+    ["2-pyridone", "Pd(OAc)2", "CO2", "70%", "yield > 70%", "C>>C |bogus|"],
+)
 def test_classify_refuses_what_is_not_a_structure(text):
     with pytest.raises(
         placeholders.PlaceholderError,
@@ -181,6 +187,19 @@ def test_substitute_leaves_a_query_without_placeholders_alone():
         ),
         (
             {"op": "substructure", "path": "smiles", "compound": "@B", "smarts": "CC"},
+            "substructure names @B beside another structure",
+        ),
+        (
+            {
+                "op": "same_compound",
+                "path": "smiles",
+                "smiles": "@A",
+                "compound": "aspirin",
+            },
+            "same_compound names @A beside another structure",
+        ),
+        (
+            {"op": "substructure", "path": "smiles", "compound": "@B", "smiles": "CC"},
             "substructure names @B beside another structure",
         ),
     ],
