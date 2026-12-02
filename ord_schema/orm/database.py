@@ -473,7 +473,7 @@ def add_parquet_dataset_metadata(
 
     Args:
         dataset_id: Dataset ID (``public.datasets`` primary key).
-        md5_hex: Streaming MD5 of the Parquet file.
+        md5_hex: Content hash from ``DatasetView.md5``.
         num_reactions: Reaction count from the streaming pass.
         session: SQLAlchemy session.
     """

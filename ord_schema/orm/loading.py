@@ -32,7 +32,6 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_compl
 from contextlib import ExitStack
 from functools import partial
 from glob import glob
-from hashlib import md5
 from typing import TypeVar
 
 from sqlalchemy import create_engine
@@ -103,9 +102,7 @@ def ingest_dataset(filename: str, *, dsn: str, overwrite: bool) -> str:
         dataset_id = dataset.dataset_id
 
         def compute_md5() -> str:
-            return md5(
-                dataset.SerializeToString(deterministic=True), usedforsecurity=False
-            ).hexdigest()
+            return parquet.dataset_md5(dataset)
 
         def insert(session: Session) -> None:
             database.add_dataset(dataset, session)
