@@ -735,6 +735,9 @@ def dataset_md5(dataset: dataset_pb2.Dataset) -> str:
       the Parquet ``reaction`` column stores. The length prefix marks the blob
       boundaries, and the reaction_id is inside the blob.
 
+    A value holding a newline is written ``<key>#<UTF-8 byte length>=<value>\n``
+    instead, so it cannot end its line early and pass for the next field.
+
     Args:
         dataset: Dataset message to hash.
 
@@ -775,17 +778,34 @@ def _content_md5(
     """
     hasher = hashlib.md5(usedforsecurity=False)
     if name:
-        hasher.update(f"name={name}\n".encode())
+        hasher.update(_header_line("name", name))
     if description:
-        hasher.update(f"description={description}\n".encode())
+        hasher.update(_header_line("description", description))
     if dataset_id:
-        hasher.update(f"dataset_id={dataset_id}\n".encode())
+        hasher.update(_header_line("dataset_id", dataset_id))
     for reaction_id in reaction_ids:
-        hasher.update(f"reaction_id={reaction_id}\n".encode())
+        hasher.update(_header_line("reaction_id", reaction_id))
     for blob in blobs:
         hasher.update(len(blob).to_bytes(8, "big"))
         hasher.update(blob)
     return hasher.hexdigest()
+
+
+def _header_line(key: str, value: str) -> bytes:
+    """Encodes one header line of the content hash, as ``dataset_md5`` documents.
+
+    Args:
+        key: Field name.
+        value: Field value.
+
+    Returns:
+        ``key=value`` and a newline, or ``key#<length>=value`` and a newline when the
+        value holds a newline of its own.
+    """
+    encoded = value.encode()
+    if b"\n" in encoded:
+        return f"{key}#{len(encoded)}=".encode() + encoded + b"\n"
+    return f"{key}=".encode() + encoded + b"\n"
 
 
 def _iter_reactions(

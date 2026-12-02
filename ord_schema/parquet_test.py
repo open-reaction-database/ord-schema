@@ -534,6 +534,33 @@ def test_dataset_md5_changes_with_content(change):
     assert dataset.dataset_md5(changed) != dataset.dataset_md5(original)
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (
+            {"name": "a", "description": "b\ndescription=c"},
+            {"name": "a\ndescription=b", "description": "c"},
+        ),
+        (
+            {"description": "a\ndataset_id=b"},
+            {"description": "a", "dataset_id": "b"},
+        ),
+        (
+            {"description": "a\nreaction_id=b"},
+            {"description": "a", "reaction_ids": ["b"]},
+        ),
+        (
+            {"reaction_ids": ["a\nreaction_id=b"]},
+            {"reaction_ids": ["a", "b"]},
+        ),
+    ],
+)
+def test_dataset_md5_separates_fields_holding_newlines(first, second):
+    assert dataset.dataset_md5(dataset_pb2.Dataset(**first)) != dataset.dataset_md5(
+        dataset_pb2.Dataset(**second)
+    )
+
+
 def test_dataset_md5_hashes_reaction_ids_in_order():
     first = dataset_pb2.Dataset(name="refs", reaction_ids=["ord-a", "ord-b"])
     second = dataset_pb2.Dataset(name="refs", reaction_ids=["ord-b", "ord-a"])
