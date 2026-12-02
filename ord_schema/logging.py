@@ -52,10 +52,12 @@ def get_logger(name: str, level: int = logging.INFO) -> logging.Logger:
 
     Args:
         name: Logger name, usually the caller's ``__name__``.
-        level: Level to set on the logger.
+        level: Level set on the logger itself. It takes precedence over the root
+            level, so INFO records reach a root handler under the default WARNING.
+            The logger is shared, so this applies to every caller holding it.
 
     Returns:
-        The Logger.
+        The shared logger from ``logging.getLogger(name)``.
     """
     logger = logging.getLogger(name)
     logger.setLevel(level)
