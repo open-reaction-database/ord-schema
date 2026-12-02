@@ -1176,15 +1176,15 @@ message Publication {
   // "Table 2, entry 3" or "SI p. S14".
   string location = 4;
   // Authors of the source; the inventors, for a patent. Record each author's
-  // organisation in Person.organization where it is known.
+  // organization in Person.organization where it is known.
   repeated Person authors = 5;
   // When this document was published. For a patent, the publication date of
   // this document, not its priority, filing or grant date.
   DateTime publication_date = 6;
   string details = 7;
-  // Organisations associated with the source that cannot be mapped to an
+  // Organizations associated with the source that cannot be mapped to an
   // author, e.g. a patent's assignees, or affiliations mined without knowing
-  // which author they belong to. Leave empty when each author's organisation
+  // which author they belong to. Leave empty when each author's organization
   // is recorded in Person.organization.
   repeated string organizations = 8;
   // How an additional source relates to the record. Leave unset on
@@ -1209,7 +1209,7 @@ message Publication {
 
 /**
  * How a reaction record was produced by automated extraction, e.g. text mining
- * of patents and papers or digitisation of notebooks, and whether a person has
+ * of patents and papers or digitization of notebooks, and whether a person has
  * checked it since.
  */
 message ExtractionMetadata {
