@@ -241,6 +241,23 @@ def test_scalar_json_literals_stay_strings():
     )
 
 
+def test_a_quoted_number_compared_against_a_number_still_translates():
+    # Left a string by _coerce, and read as the number by the compiler, which knows the
+    # column holds numbers.
+    client = _stub(
+        {
+            "where": {
+                "op": "gt",
+                "path": "conditions.temperature.setpoint_kelvin",
+                "value": {"literal": "300"},
+            }
+        }
+    )
+    translated = nl.translate("reactions above 300 K", client=client, repair=False)
+    assert _where(translated).value.literal == "300"
+    assert len(client.requests) == 1
+
+
 def test_a_tree_returned_as_an_object_is_understood_too():
     client = _stub({"where": _SOLVENT})
     assert _where(nl.translate("solvent reactions", client=client)).op == "exists"

@@ -68,6 +68,7 @@ import datetime
 import difflib
 import itertools
 import json
+import math
 import re
 import warnings
 from collections.abc import Callable
@@ -245,6 +246,37 @@ def _parsed_day(literal: str) -> datetime.date | None:
         return None
 
 
+# A number as JSON spells one: what a model writes when it quotes a number it means.
+_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?")
+
+# A boolean as JSON spells one.
+_BOOLEANS = {"true": True, "false": False}
+
+
+def _parsed_number(literal: str) -> int | float | None:
+    """Returns the number a literal spells as JSON would, or None where it spells none.
+
+    Args:
+        literal: The string the query compares a numeric column against.
+
+    Returns:
+        An int for an integer spelling and a float otherwise. None for any other
+        spelling, surrounding whitespace, ``NaN``, and ``Infinity`` included, and for a
+        value too large to represent.
+    """
+    match = _NUMBER.fullmatch(literal)
+    if match is None:
+        return None
+    if match.group(1) is None and match.group(2) is None:
+        try:
+            return int(literal)
+        except ValueError:
+            # More digits than Python converts a string to an int from.
+            return None
+    number = float(literal)
+    return number if math.isfinite(number) else None
+
+
 _TEXT = {"contains": "contains", "starts_with": "starts_with", "ends_with": "ends_with"}
 _AGGREGATES = {
     "count": "count",
@@ -359,7 +391,8 @@ class Compiled:
 
     ``literals`` maps a parameter name to the value the caller binds under it, already
     typed: a day compared against a date or timestamp column is a ``date`` rather than
-    its spelling. No literal reaches ``sql`` as text.
+    its spelling, and a quoted number or boolean compared against a column holding one
+    is that number or boolean. No literal reaches ``sql`` as text.
     """
 
     sql: str
@@ -1056,23 +1089,35 @@ def _literal(
     Args:
         value: The literal to compile.
         parameters: What the compilation binds so far, appended to with this value.
-        leaf: The type it is compared against, which types a temporal literal. Without
-            it a string binds as text, which is what every non-temporal column wants.
+        leaf: The type it is compared against, which types a string literal: the day
+            it names against a temporal column, the number or boolean it spells against
+            a numeric or boolean one. Without it a string binds as text.
 
     Returns:
         The SQL operand: a ``$``-parameter, never the value itself.
 
     Raises:
-        QueryError: If a string compared against a temporal column names no day.
+        QueryError: If a string compared against a temporal, numeric, or boolean
+            column spells no value of that type.
     """
     bound: BoundValue = value.literal
-    if isinstance(bound, str) and leaf is not None and _is_temporal(leaf):
-        # Bound as a day rather than as its spelling: a string beside a DATE compares
-        # as text in DuckDB and answers by spelling.
-        day = _parsed_day(bound)
-        if day is None:
-            raise QueryError(f"{bound!r} is not an ISO 8601 date, YYYY-MM-DD")
-        bound = day
+    if isinstance(bound, str) and leaf is not None:
+        if _is_temporal(leaf):
+            # Bound as a day rather than as its spelling: a string beside a DATE
+            # compares as text in DuckDB and answers by spelling.
+            day = _parsed_day(bound)
+            if day is None:
+                raise QueryError(f"{bound!r} is not an ISO 8601 date, YYYY-MM-DD")
+            bound = day
+        elif _is_numeric(leaf):
+            number = _parsed_number(bound)
+            if number is None:
+                raise QueryError(f"{bound!r} is not a number")
+            bound = number
+        elif pa.types.is_boolean(leaf):
+            if bound not in _BOOLEANS:
+                raise QueryError(f"{bound!r} is neither true nor false")
+            bound = _BOOLEANS[bound]
     return f"${parameters.bind(bound)}"
 
 
@@ -1107,6 +1152,20 @@ def _check_operand(node: Comparison, resolved: _Resolved) -> None:
             raise QueryError(
                 f"{node.path}: holds {leaf}, compared against {literal!r}, which is "
                 "not an ISO 8601 date, YYYY-MM-DD"
+            )
+    elif isinstance(literal, str) and _is_numeric(leaf):
+        # A quoted number reads as the number, as a date's spelling reads as its day:
+        # the column's type says what the string can mean.
+        if _parsed_number(literal) is None:
+            raise QueryError(
+                f"{node.path}: holds {leaf}, compared against {literal!r}, which is "
+                "not a number"
+            )
+    elif isinstance(literal, str) and pa.types.is_boolean(leaf):
+        if literal not in _BOOLEANS:
+            raise QueryError(
+                f"{node.path}: holds {leaf}, compared against {literal!r}, which is "
+                "neither true nor false"
             )
     elif isinstance(literal, str) and not pa.types.is_string(leaf):
         raise QueryError(f"{node.path}: holds {leaf}, compared against a string")
