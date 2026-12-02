@@ -113,29 +113,37 @@ def test_valid_templating_names_with_primes_and_quotes(valid_reaction):
     ] == names
 
 
-def test_missing_values_preserve_unmeasured_and_crude_inputs(valid_reaction):
+def _generate_with_missing_optional(reaction):
+    optional = reaction.inputs["optional"].components.add()
+    optional.identifiers.add(type="SMILES", value="$opt_smiles$")
+    optional.amount.mass.value = 1.0
+    optional.amount.mass.units = reaction_pb2.Mass.GRAM
+    return templating.generate_dataset(
+        name="test",
+        description="test",
+        template_string=text_format.MessageToString(reaction),
+        df=pd.DataFrame({"opt_smiles": [float("nan"), "C"]}),
+        validate=False,
+    )
+
+
+def test_missing_values_preserve_unmeasured_inputs(valid_reaction):
     catalyst = valid_reaction.inputs["catalyst"].components.add()
     catalyst.identifiers.add(type="SMILES", value="[Pd]")
     catalyst.reaction_role = reaction_pb2.ReactionRole.CATALYST
     catalyst.amount.unmeasured.type = reaction_pb2.UnmeasuredAmount.CATALYTIC
+    dataset = _generate_with_missing_optional(valid_reaction)
+    assert "optional" not in dataset.reactions[0].inputs
+    assert "catalyst" in dataset.reactions[0].inputs
+    assert "optional" in dataset.reactions[1].inputs
+
+
+def test_missing_values_preserve_crude_inputs(valid_reaction):
     valid_reaction.inputs["crude"].crude_components.add(
         reaction_id="ord-step1", has_derived_amount=True
     )
-    optional = valid_reaction.inputs["optional"].components.add()
-    optional.identifiers.add(type="SMILES", value="$opt_smiles$")
-    optional.amount.mass.value = 1.0
-    optional.amount.mass.units = reaction_pb2.Mass.GRAM
-    template_string = text_format.MessageToString(valid_reaction)
-    df = pd.DataFrame({"opt_smiles": [float("nan"), "C"]})
-    dataset = templating.generate_dataset(
-        name="test",
-        description="test",
-        template_string=template_string,
-        df=df,
-        validate=False,
-    )
+    dataset = _generate_with_missing_optional(valid_reaction)
     assert "optional" not in dataset.reactions[0].inputs
-    assert "catalyst" in dataset.reactions[0].inputs
     assert "crude" in dataset.reactions[0].inputs
     assert "optional" in dataset.reactions[1].inputs
 

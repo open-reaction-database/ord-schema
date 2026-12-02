@@ -73,8 +73,9 @@ def _fill_template(
         1. If after templating, any identifier does not have a defined value,
            remove the identifier.
         2. If a compound doesn't have any identifiers, remove that compound.
-        3. If a compound amount is NaN, remove that compound.
-        4. If an input has no components, remove that input.
+        3. If a compound amount is NaN, remove that compound. An unmeasured amount
+           has no value, so it is kept.
+        4. If an input has no components and no crude components, remove that input.
 
     These edits are logged for easier error checking.
 
