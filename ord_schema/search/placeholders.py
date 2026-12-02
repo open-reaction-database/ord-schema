@@ -184,9 +184,9 @@ def markers(question: str) -> set[str]:
 def classify(text: str) -> Placeholder:
     """Returns a structure as a placeholder, in the format its text is written in.
 
-    A reaction is a reaction SMARTS. A molecule RDKit reads as SMILES is a compound
-    SMILES unless it holds a wildcard, and anything else RDKit reads as SMARTS is a
-    compound SMARTS.
+    A molecule RDKit reads as SMILES is a compound SMILES unless it holds a wildcard.
+    Anything else RDKit reads as SMARTS is a compound SMARTS. Try reaction SMARTS
+    last so the ``>`` in a dative bond such as ``CN->[Pd]`` does not mark a reaction.
 
     Args:
         text: The structure.
