@@ -536,14 +536,20 @@ def format_message(message: ord_schema.UnitMessage) -> str | None:
 
     Returns:
         A string describing the value, e.g., "5.0 (± 0.1) mL" using the
-            first unit synonym listed in _UNIT_SYNONYMS.
+            first unit synonym listed for that unit.
     """
-    if message.units == type(message)().UNSPECIFIED:
+    message_type = type(message)
+    if message.units == message_type().UNSPECIFIED:
         return None
+    synonyms = (
+        CONCENTRATION_UNIT_SYNONYMS
+        if message_type in CONCENTRATION_UNIT_SYNONYMS
+        else _UNIT_SYNONYMS
+    )
     txt = f"{message.value:.7g} "
     if message.precision:
         txt += f"(± {message.precision:.7g}) "
-    txt += _UNIT_SYNONYMS[type(message)][message.units][0]
+    txt += synonyms[message_type][message.units][0]
     return txt
 
 
