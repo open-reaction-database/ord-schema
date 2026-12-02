@@ -37,7 +37,6 @@ Notes:
 import logging
 from collections import defaultdict
 from collections.abc import Mapping
-from hashlib import md5
 from operator import attrgetter
 from typing import Any, ClassVar
 
@@ -64,7 +63,7 @@ from uuid6 import uuid7
 # Register the rdkit and derived tables on Base for string relationship() targets.
 import ord_schema.orm.derived_mappers
 import ord_schema.orm.rdkit_mappers  # noqa: F401
-from ord_schema import message_helpers
+from ord_schema import message_helpers, parquet
 from ord_schema.orm import Base
 from ord_schema.orm.public_mappers import DatasetMetadata, ReactionProto
 from ord_schema.proto import dataset_pb2, reaction_pb2
@@ -375,9 +374,7 @@ def from_proto(
             kwargs[field.name] = value
     if isinstance(message, dataset_pb2.Dataset):
         kwargs["metadata_row"] = DatasetMetadata(
-            md5=md5(
-                message.SerializeToString(deterministic=True), usedforsecurity=False
-            ).hexdigest(),
+            md5=parquet.dataset_md5(message),
             num_reactions=len(message.reactions) or len(message.reaction_ids),
         )
     elif isinstance(message, reaction_pb2.Reaction):

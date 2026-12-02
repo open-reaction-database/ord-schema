@@ -480,6 +480,66 @@ def test_md5_changes_when_a_reaction_changes(tmp_path):
     assert dataset.DatasetView(other_path).md5() != baseline
 
 
+def test_md5_digest_is_pinned(tmp_path):
+    """Stored hashes (public.datasets, artifact stamps) depend on this exact digest."""
+    original = _make_dataset(n=3)
+    path = tmp_path / "ds.parquet"
+    dataset.save_dataset(original, path)
+    expected = "7e3c5c8812746a8f8613ff7226da2e1a"
+    assert dataset.DatasetView(path).md5() == expected
+    assert dataset.dataset_md5(original) == expected
+
+
+@pytest.mark.parametrize("dataset_id", ["ord_dataset-test123", ""])
+def test_dataset_md5_matches_view(tmp_path, dataset_id):
+    original = _make_dataset(n=5, dataset_id=dataset_id)
+    path = tmp_path / "ds.parquet"
+    dataset.save_dataset(original, path, row_group_size=2)
+    assert dataset.dataset_md5(original) == dataset.DatasetView(path).md5()
+    assert dataset.dataset_md5(dataset.load_dataset(path)) == dataset.dataset_md5(
+        original
+    )
+
+
+def test_dataset_md5_matches_view_after_pb_round_trip(tmp_path):
+    original = _make_dataset(n=3)
+    pb_path = tmp_path / "ds.pb.gz"
+    message_helpers.save_message(original, pb_path)
+    parquet_path = tmp_path / "ds.parquet"
+    dataset.save_dataset(original, parquet_path)
+    loaded = message_helpers.load_message(str(pb_path), dataset_pb2.Dataset)
+    assert dataset.dataset_md5(loaded) == dataset.DatasetView(parquet_path).md5()
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["name", "description", "dataset_id", "reaction", "order", "reaction_ids"],
+)
+def test_dataset_md5_changes_with_content(change):
+    original = _make_dataset(n=3)
+    changed = dataset_pb2.Dataset()
+    changed.CopyFrom(original)
+    if change == "name":
+        changed.name = "different"
+    elif change == "description":
+        changed.description = "different"
+    elif change == "dataset_id":
+        changed.dataset_id = "ord_dataset-other"
+    elif change == "reaction":
+        changed.reactions[1].outcomes[0].conversion.value = 999.0
+    elif change == "order":
+        changed.reactions.reverse()
+    else:
+        changed.reaction_ids.append("ord-elsewhere")
+    assert dataset.dataset_md5(changed) != dataset.dataset_md5(original)
+
+
+def test_dataset_md5_hashes_reaction_ids_in_order():
+    first = dataset_pb2.Dataset(name="refs", reaction_ids=["ord-a", "ord-b"])
+    second = dataset_pb2.Dataset(name="refs", reaction_ids=["ord-b", "ord-a"])
+    assert dataset.dataset_md5(first) != dataset.dataset_md5(second)
+
+
 def test_writer_close_propagates_flush_error(tmp_path):
     path = tmp_path / "ds.parquet"
     writer = dataset.DatasetWriter(path, name="n", description="d")
