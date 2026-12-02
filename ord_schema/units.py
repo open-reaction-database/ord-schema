@@ -507,7 +507,7 @@ def canonical_precision(message: ord_schema.UnitMessage, target: str) -> float |
         The converted precision, or None when the message records no precision, no
         value to attach it to, no units, or units that cannot be converted to
         ``target``. Also None where the conversion declines to state one: an inverted
-        interval reaching zero is unbounded, and no number describes it.
+        interval reaching or crossing zero is unbounded, and no number describes it.
     """
     if not message.HasField("value") or not message.units:
         return None
