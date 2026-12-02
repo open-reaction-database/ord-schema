@@ -384,6 +384,11 @@ class UnitResolver:
 
         Returns:
             A new message with units, e.g., Mass, Length.
+
+        Raises:
+            KeyError: If the resolver rejects the unit string or either unit value
+                does not identify a supported unit for the message type.
+            ValueError: If the unit string names a unit for a different message type.
         """
         message_type = type(message)
         if isinstance(new_units, str):
@@ -420,6 +425,11 @@ class UnitResolver:
                     new_message.precision = message.precision
 
         elif message_type == reaction_pb2.Wavelength:
+            wavelength_units = _UNIT_SYNONYMS[reaction_pb2.Wavelength]
+            if message.units not in wavelength_units:
+                raise KeyError(message.units)
+            if new_units not in wavelength_units:
+                raise KeyError(new_units)
             if message.units != new_units:
                 new_message.value = _WAVENUMBER_NM_CM / message.value
                 # Inverting maps the interval [value - precision, value + precision]
