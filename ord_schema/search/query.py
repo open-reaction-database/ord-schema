@@ -675,7 +675,7 @@ class Substructure(_Node):
                 # atom matches nothing -- [H]OC finds no methanol, and says nothing
                 # about why. Folding them into heavy-atom H counts asks the question
                 # the corpus can answer.
-                rewritten = Chem.MolToSmarts(merged)
+                rewritten = Chem.MolToCXSmarts(merged)
                 warnings.warn(
                     f"SMARTS {self.smarts!r} names hydrogens that a stored molecule "
                     f"holds implicitly, and would match nothing; rewritten as "
@@ -806,24 +806,25 @@ class SameParent(_Node):
 
 
 def _reaction_templates(smarts: str) -> tuple[list[str], list[str], list[str]]:
-    """Returns a reaction SMARTS's reactant, agent, and product templates as SMARTS.
+    """Returns a reaction SMARTS's reactant, agent, and product templates as CXSMARTS.
 
     Atom maps are cleared, so a mapped template and the same template unmapped are one
     pattern; a template grouped with parentheses, ``(A.B)``, stays one template, both
-    pieces in one molecule.
+    pieces in one molecule. Stereo groups stay with the templates that contain
+    their atoms.
 
     Args:
         smarts: The reaction SMARTS.
 
     Returns:
-        The SMARTS of each reactant, agent, and product template, in order.
+        The CXSMARTS of each reactant, agent, and product template, in order.
 
     Raises:
         ValueError: If the SMARTS does not parse.
     """
     try:
         reaction = rdChemReactions.ReactionFromSmarts(smarts)
-    except ValueError as error:
+    except (ValueError, RuntimeError) as error:
         raise ValueError(f"reaction SMARTS does not parse: {smarts!r}") from error
     if reaction is None:
         raise ValueError(f"reaction SMARTS does not parse: {smarts!r}")
@@ -838,7 +839,7 @@ def _reaction_templates(smarts: str) -> tuple[list[str], list[str], list[str]]:
             unmapped = Chem.Mol(template)
             for atom in unmapped.GetAtoms():
                 atom.SetAtomMapNum(0)
-            side.append(Chem.MolToSmarts(unmapped))
+            side.append(Chem.MolToCXSmarts(unmapped))
         sides.append(side)
     return sides[0], sides[1], sides[2]
 
