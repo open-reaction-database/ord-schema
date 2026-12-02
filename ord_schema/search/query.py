@@ -773,17 +773,18 @@ class SameParent(_Node):
 
 
 def _reaction_templates(smarts: str) -> tuple[list[str], list[str], list[str]]:
-    """Returns a reaction SMARTS's reactant, agent, and product templates as SMARTS.
+    """Returns a reaction SMARTS's reactant, agent, and product templates as CXSMARTS.
 
     Atom maps are cleared, so a mapped template and the same template unmapped are one
     pattern; a template grouped with parentheses, ``(A.B)``, stays one template, both
-    pieces in one molecule.
+    pieces in one molecule. Stereo groups stay with the templates that contain
+    their atoms.
 
     Args:
         smarts: The reaction SMARTS.
 
     Returns:
-        The SMARTS of each reactant, agent, and product template, in order.
+        The CXSMARTS of each reactant, agent, and product template, in order.
 
     Raises:
         ValueError: If the SMARTS does not parse.
