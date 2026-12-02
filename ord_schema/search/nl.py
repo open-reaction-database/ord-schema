@@ -313,7 +313,7 @@ def get_client() -> anthropic.Anthropic:
 
 
 def _coerce(value: Any) -> Any:
-    """Returns the value with JSON-encoded strings parsed back into objects.
+    """Returns the value with strings holding a JSON object or array parsed back.
 
     A model handed a recursive tool schema usually returns the nested predicate as a
     string holding JSON rather than as an object, which the models reject. Parsing it
@@ -328,14 +328,16 @@ def _coerce(value: Any) -> Any:
         value: Whatever the tool call carried.
 
     Returns:
-        The same structure, with any JSON-encoded string replaced by what it encodes.
+        The same structure, with any string holding a JSON object or array replaced
+        by what it encodes.
     """
-    if isinstance(value, str):
+    if isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+        stripped = value.strip()
         try:
-            decoded, end = json.JSONDecoder().raw_decode(value.strip())
+            decoded, end = json.JSONDecoder().raw_decode(stripped)
         except json.JSONDecodeError:
             return value
-        if value.strip()[end:].strip(" \t\n\r}]"):
+        if stripped[end:].strip(" \t\n\r}]"):
             return value
         return _coerce(decoded)
     if isinstance(value, dict):

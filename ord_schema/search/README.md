@@ -147,7 +147,9 @@ is a compile error rather than a wrong answer:
   tautomer or protonation state and need not agree across RDKit releases. A
   `{"compound": ...}` value is refused with a message pointing to `same_compound`.
 - A `{"literal": ...}` value is **bound as a parameter**, typed: a string compared against a
-  date or timestamp column binds as the day it names. No literal reaches the SQL as text.
+  date or timestamp column binds as the day it names, and one compared against a numeric or
+  boolean column as the number or `true`/`false` it spells, so `"300"` beside a temperature
+  is 300. No literal reaches the SQL as text.
   What the model writes that does is the `limit`, validated as a positive integer, measure
   names, held to an identifier shape and quoted so that `order` or `true` is a name rather
   than a keyword, and each `group_by` path, quoted as its column's name once it has resolved
