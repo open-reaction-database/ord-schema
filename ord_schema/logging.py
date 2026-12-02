@@ -13,9 +13,9 @@
 # limitations under the License.
 """Logging utilities.
 
-Library modules get named loggers from :func:`get_logger` and leave the root logger
-to the application. Command-line entry points call :func:`configure_logging` to send
-records to stderr.
+Library modules log through ``logging.getLogger(__name__)`` and leave handlers and
+levels to the application. Entry points call :func:`configure_logging` or
+:func:`get_logger` to send records to stderr.
 """
 
 import logging
@@ -33,32 +33,33 @@ def silence_rdkit_logs(pattern: str = "rdApp.*") -> None:
 
 
 def configure_logging() -> None:
-    """Installs a root stderr handler with the ord_schema format, for entry points.
+    """Shows ord_schema INFO records, by default on stderr in the ord_schema format.
 
-    Like :func:`logging.basicConfig`, this does nothing if the root logger already
-    has handlers. It leaves the root level alone, so under the default WARNING
-    third-party INFO records stay quiet while loggers from :func:`get_logger` emit
-    at their own level.
+    Like :func:`logging.basicConfig`, installs the stderr handler only if the root
+    logger has none; otherwise records go to the handlers already there. Sets the
+    ``ord_schema`` logger to INFO and leaves the root level alone, so under the
+    default WARNING third-party INFO records stay quiet.
     """
     logging.basicConfig(format=_FORMAT)
+    logging.getLogger("ord_schema").setLevel(logging.INFO)
 
 
 def get_logger(name: str, level: int = logging.INFO) -> logging.Logger:
-    """Returns the named Logger set to ``level``, leaving the root logger untouched.
+    """Calls :func:`configure_logging` and returns the named logger set to ``level``.
 
-    Until the application installs a handler, for example with
-    :func:`configure_logging`, only WARNING and above reach stderr, unformatted,
-    through :data:`logging.lastResort`.
+    For entry points: calling it configures the root logger, so library code uses
+    ``logging.getLogger`` instead.
 
     Args:
         name: Logger name, usually the caller's ``__name__``.
         level: Level set on the logger itself. It takes precedence over the root
-            level, so INFO records reach a root handler under the default WARNING.
+            level, so INFO records reach the root handler under the default WARNING.
             The logger is shared, so this applies to every caller holding it.
 
     Returns:
         The shared logger from ``logging.getLogger(name)``.
     """
+    configure_logging()
     logger = logging.getLogger(name)
     logger.setLevel(level)
     return logger

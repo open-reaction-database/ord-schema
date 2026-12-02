@@ -14,6 +14,7 @@
 """Name/string resolution to structured messages or identifiers."""
 
 import http.client
+import logging
 import re
 import urllib.error
 import urllib.parse
@@ -23,10 +24,9 @@ from rdkit import Chem
 
 import ord_schema
 from ord_schema import message_helpers
-from ord_schema.logging import get_logger
 from ord_schema.proto import reaction_pb2
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Applied to each socket operation. Without it a resolver that accepts the connection
 # and then goes quiet blocks its caller forever, which costs a worker per hung lookup

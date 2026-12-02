@@ -15,6 +15,7 @@
 """Functions for creating/managing the PostgreSQL database."""
 
 import datetime
+import logging
 import os
 import time
 import uuid
@@ -31,7 +32,6 @@ from tqdm import tqdm
 from uuid6 import uuid7
 
 from ord_schema import message_helpers, parquet
-from ord_schema.logging import get_logger
 from ord_schema.orm.mappers import Base, Mappers, from_proto, to_proto
 from ord_schema.orm.public_mappers import DatasetMetadata
 from ord_schema.orm.sharding import shard_predicate as _shard_predicate
@@ -42,7 +42,7 @@ from ord_schema.proto import dataset_pb2, reaction_pb2
 # written.
 _COPY_TABLE_ORDER = [table.fullname for table in Base.metadata.sorted_tables]
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def get_connection_string(

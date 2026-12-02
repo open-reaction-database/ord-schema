@@ -34,6 +34,7 @@ Notes:
       context. This means that we do not enforce the second constraint in the database.
 """
 
+import logging
 from collections import defaultdict
 from collections.abc import Mapping
 from hashlib import md5
@@ -64,12 +65,11 @@ from uuid6 import uuid7
 import ord_schema.orm.derived_mappers
 import ord_schema.orm.rdkit_mappers  # noqa: F401
 from ord_schema import message_helpers
-from ord_schema.logging import get_logger
 from ord_schema.orm import Base
 from ord_schema.orm.public_mappers import DatasetMetadata, ReactionProto
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def get_message_type(full_name: str) -> Any:

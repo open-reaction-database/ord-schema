@@ -17,6 +17,7 @@ Each test runs in a fresh interpreter: pytest installs its own handlers on the r
 logger, so root logging state can only be observed outside the test process.
 """
 
+import re
 import subprocess
 import sys
 import textwrap
@@ -40,40 +41,69 @@ def _run(code: str) -> subprocess.CompletedProcess[str]:
         "from ord_schema import validations",
     ],
 )
-def test_import_leaves_root_logger_untouched(statement: str) -> None:
+def test_import_leaves_logging_untouched(statement: str) -> None:
     result = _run(
         f"""
         import logging
         {statement}
-        print(logging.root.handlers, logging.getLevelName(logging.root.level))
+        print(
+            logging.root.handlers,
+            logging.getLevelName(logging.root.level),
+            logging.getLevelName(logging.getLogger("ord_schema.validations").level),
+        )
         """
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout == "[] WARNING\n"
+    assert result.stdout == "[] WARNING NOTSET\n"
 
 
-def test_application_basic_config_takes_effect_after_import() -> None:
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [
+        ("INFO", "ord_schema.validations|library\napplication|application\n"),
+        ("WARNING", ""),
+    ],
+)
+def test_application_controls_library_logging(level: str, expected: str) -> None:
     result = _run(
-        """
+        f"""
         import logging
         import ord_schema.message_helpers
         from ord_schema import validations
-        logging.basicConfig(level=logging.INFO, format="%(name)s|%(message)s")
-        logging.getLogger("application").info("visible")
+        logging.basicConfig(level=logging.{level}, format="%(name)s|%(message)s")
+        validations.logger.info("library")
+        logging.getLogger("application").info("application")
         """
     )
     assert result.returncode == 0, result.stderr
-    assert result.stderr == "application|visible\n"
+    assert result.stderr == expected
 
 
 def test_configure_logging() -> None:
     result = _run(
         """
-        from ord_schema.logging import configure_logging, get_logger
+        import logging
+        from ord_schema.logging import configure_logging
         configure_logging()
-        get_logger("application").info("visible")
+        logging.getLogger("ord_schema.validations").info("library")
+        logging.getLogger("third_party").info("hidden")
         """
     )
     assert result.returncode == 0, result.stderr
-    assert result.stderr.startswith("INFO ")
-    assert result.stderr.endswith(" <string>:4: visible\n")
+    assert re.fullmatch(r"INFO \S+ \S+ <string>:5: library\n", result.stderr)
+
+
+def test_get_logger_configures_logging() -> None:
+    result = _run(
+        """
+        import logging
+        from ord_schema.logging import get_logger
+        get_logger("application").info("application")
+        logging.getLogger("ord_schema.validations").info("library")
+        """
+    )
+    assert result.returncode == 0, result.stderr
+    assert re.fullmatch(
+        r"INFO \S+ \S+ <string>:4: application\nINFO \S+ \S+ <string>:5: library\n",
+        result.stderr,
+    )

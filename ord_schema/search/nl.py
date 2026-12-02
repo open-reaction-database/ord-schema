@@ -38,6 +38,7 @@ import dataclasses
 import functools
 import hashlib
 import json
+import logging
 import os
 import time
 from collections.abc import Mapping, Sequence
@@ -57,10 +58,9 @@ from anthropic.types import (
 from pydantic import ValidationError
 
 from ord_schema.artifacts import pivot as pivot_levels
-from ord_schema.logging import get_logger
 from ord_schema.search import execute, nl_log, placeholders, query, schema
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Haiku translates most questions correctly and costs a fraction of what Opus does; the
 # repair turn is what closes much of the gap. Every entry point takes a model, because

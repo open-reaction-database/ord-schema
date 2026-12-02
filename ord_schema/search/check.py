@@ -51,7 +51,7 @@ import pyarrow.parquet as pq
 
 from ord_schema import parquet
 from ord_schema.artifacts import base, projection
-from ord_schema.logging import configure_logging, get_logger, silence_rdkit_logs
+from ord_schema.logging import get_logger, silence_rdkit_logs
 from ord_schema.search import execute, query
 
 logger = get_logger(__name__)
@@ -1073,5 +1073,4 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    configure_logging()
     raise SystemExit(main())

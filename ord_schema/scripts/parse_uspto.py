@@ -31,7 +31,7 @@ import joblib
 
 import ord_schema
 from ord_schema import message_helpers, units, validations
-from ord_schema.logging import configure_logging, get_logger, silence_rdkit_logs
+from ord_schema.logging import get_logger, silence_rdkit_logs
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
 logger = get_logger(__name__)
@@ -602,5 +602,4 @@ def main(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
-    configure_logging()
     main(parse_args())

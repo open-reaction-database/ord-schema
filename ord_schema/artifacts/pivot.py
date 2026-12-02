@@ -46,6 +46,7 @@ reaction in the corpus. See ``Counts``.
 
 import dataclasses
 import glob
+import logging
 import os
 import pathlib
 import types
@@ -59,9 +60,8 @@ import pyarrow.parquet as pq
 
 from ord_schema import atomic_io
 from ord_schema.artifacts import base, projection
-from ord_schema.logging import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # The artifact name a pivot is stamped with, and the footer key naming which level it
 # holds. One artifact name covers every level, because they are one kind of thing

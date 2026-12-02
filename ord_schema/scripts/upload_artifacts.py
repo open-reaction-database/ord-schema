@@ -66,7 +66,7 @@ from huggingface_hub import (
 
 from ord_schema import huggingface
 from ord_schema.artifacts import arrivals, base, history, occurrences, pivot
-from ord_schema.logging import configure_logging, get_logger
+from ord_schema.logging import get_logger
 from ord_schema.search import execute
 
 logger = get_logger(__name__)
@@ -458,5 +458,4 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
-    configure_logging()
     main()

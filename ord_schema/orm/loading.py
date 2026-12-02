@@ -24,6 +24,7 @@ are exposed for callers that compose their own pipeline.
 """
 
 import dataclasses
+import logging
 import time
 import uuid
 from collections.abc import Callable, Iterable
@@ -41,7 +42,6 @@ from tqdm import tqdm
 from uuid6 import uuid7
 
 from ord_schema import parquet
-from ord_schema.logging import get_logger
 from ord_schema.message_helpers import load_message
 from ord_schema.orm import database
 from ord_schema.proto import dataset_pb2
@@ -49,7 +49,7 @@ from ord_schema.proto import dataset_pb2
 _Item = TypeVar("_Item")
 _Result = TypeVar("_Result")
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 STAGES = ("ingest", "derived")
 

@@ -16,6 +16,7 @@
 import dataclasses
 import datetime
 import functools
+import logging
 import math
 import pathlib
 import re
@@ -30,10 +31,9 @@ from rdkit import (
 
 import ord_schema
 from ord_schema import message_helpers, parquet
-from ord_schema.logging import get_logger
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Record timestamps repeat across a dataset's reactions, but the distinct set is
 # small next to the identifier caches in message_helpers, so this stays modest.
