@@ -312,6 +312,12 @@ def test_convert_wavelength_with_precision(resolver):
             "1.5 (± 0.1) g",
         ),
         (reaction_pb2.Time(value=10, units=reaction_pb2.Time.MINUTE), "10 min"),
+        (
+            reaction_pb2.Concentration(
+                value=0.5, units=reaction_pb2.Concentration.MOLAR
+            ),
+            "0.5 M",
+        ),
     ],
 )
 def test_format_message(message, expected):
@@ -552,3 +558,16 @@ def test_canonical_wavelength(message, target, value, precision):
         assert units.canonical_precision(message, target) is None
     else:
         assert units.canonical_precision(message, target) == pytest.approx(precision)
+
+
+@pytest.mark.parametrize(
+    "message_type", _UNITED_MESSAGE_TYPES, ids=lambda t: t.__name__
+)
+def test_every_unit_formats(message_type):
+    """Every unit in the schema formats with its first synonym."""
+    synonyms = _synonyms_for(message_type)[message_type]
+    for unit_value in _unit_enum_values(message_type):
+        assert (
+            units.format_message(message_type(value=1.5, units=unit_value))
+            == f"1.5 {synonyms[unit_value][0]}"
+        )

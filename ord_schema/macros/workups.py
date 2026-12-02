@@ -51,7 +51,9 @@ from ord_schema import message_helpers, units
 from ord_schema.proto import reaction_pb2
 
 UNITS_RESOLVER = units.UnitResolver()
-CONCENTRATION_RESOLVER = units.UnitResolver(units.CONCENTRATION_UNIT_SYNONYMS)
+CONCENTRATION_RESOLVER = units.UnitResolver(
+    units.CONCENTRATION_UNIT_SYNONYMS, forbidden_units={}
+)
 
 
 def add_solution(
