@@ -742,16 +742,23 @@ def _validate_reaction(
     if options.require_provenance:
         if not message.HasField("provenance"):
             context.error("Reaction requires provenance")
+    provenance = message.provenance
+    source = provenance.primary_source
+    # The deprecated provenance fields still count, for records written before
+    # primary_source.
     if not (
-        message.provenance.doi
-        or message.provenance.patent
-        or message.provenance.publication_url
+        source.doi
+        or source.patent
+        or source.url
+        or provenance.doi
+        or provenance.patent
+        or provenance.publication_url
     ):
         # Only a suggestion: an unpublished dataset, such as an ELN export, has no
         # source to give yet.
         context.info(
-            "Suggestion: add a doi, patent, or publication_url to the reaction "
-            "provenance"
+            "Suggestion: add a doi, patent, or url to the reaction provenance's "
+            "primary_source"
         )
 
 
