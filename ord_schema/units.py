@@ -13,16 +13,16 @@
 # limitations under the License.
 """Helpers for translating strings with units."""
 
+import logging
 import re
 from typing import TypeAlias
 
 import numpy as np
 
 import ord_schema
-from ord_schema.logging import get_logger
 from ord_schema.proto import reaction_pb2
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Protobuf-generated enum constants (e.g. reaction_pb2.Time.DAY) are int-valued;
 # there is no public google.protobuf type for “any enum member” in Python.

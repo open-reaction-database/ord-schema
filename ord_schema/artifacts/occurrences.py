@@ -50,6 +50,7 @@ read from that level's pivot through the remainder; see ``ord_schema.artifacts.p
 """
 
 import glob
+import logging
 import os
 import pathlib
 
@@ -59,9 +60,8 @@ import pyarrow.parquet as pq
 
 from ord_schema import atomic_io
 from ord_schema.artifacts import base, pivot, projection, structures
-from ord_schema.logging import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 ARTIFACT = "occurrences"
 
