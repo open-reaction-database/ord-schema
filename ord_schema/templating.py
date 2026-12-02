@@ -77,8 +77,6 @@ def _fill_template(
            has no value, so it is kept.
         4. If an input has no components and no crude components, remove that input.
 
-    These edits are logged for easier error checking.
-
     These edits cover *inputs* only; Compound messages elsewhere in the Reaction
     are left alone.
 
