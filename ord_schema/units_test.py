@@ -312,6 +312,12 @@ def test_convert_wavelength_with_precision(resolver):
             "1.5 (± 0.1) g",
         ),
         (reaction_pb2.Time(value=10, units=reaction_pb2.Time.MINUTE), "10 min"),
+        (
+            reaction_pb2.Concentration(
+                value=0.5, units=reaction_pb2.Concentration.MOLAR
+            ),
+            "0.5 M",
+        ),
     ],
 )
 def test_format_message(message, expected):
@@ -448,6 +454,22 @@ def test_every_unit_converts_to_every_other(resolver, message_type):
 
 
 @pytest.mark.parametrize(
+    "message_type", _UNITED_MESSAGE_TYPES, ids=lambda t: t.__name__
+)
+def test_unspecified_units_do_not_convert(resolver, message_type):
+    """UNSPECIFIED is rejected as either source or target for every united message."""
+    unspecified = message_type().UNSPECIFIED
+    valid = next(iter(_unit_enum_values(message_type)))
+    missing_key = rf"^{unspecified}$"
+    with pytest.raises(KeyError, match=missing_key):
+        resolver.convert(message_type(value=500.0, units=unspecified), valid)
+    with pytest.raises(KeyError, match=missing_key):
+        resolver.convert(message_type(value=500.0, units=valid), unspecified)
+    with pytest.raises(KeyError, match=missing_key):
+        resolver.convert(message_type(value=500.0, units=unspecified), unspecified)
+
+
+@pytest.mark.parametrize(
     ("message", "target", "expected"),
     [
         # An offset scale: the precision converts by the ratio alone, so the same
@@ -561,3 +583,16 @@ def test_canonical_wavelength(message, target, value, precision):
         assert units.canonical_precision(message, target) is None
     else:
         assert units.canonical_precision(message, target) == pytest.approx(precision)
+
+
+@pytest.mark.parametrize(
+    "message_type", _UNITED_MESSAGE_TYPES, ids=lambda t: t.__name__
+)
+def test_every_unit_formats(message_type):
+    """Every unit in the schema formats with its first synonym."""
+    synonyms = _synonyms_for(message_type)[message_type]
+    for unit_value in _unit_enum_values(message_type):
+        assert (
+            units.format_message(message_type(value=1.5, units=unit_value))
+            == f"1.5 {synonyms[unit_value][0]}"
+        )

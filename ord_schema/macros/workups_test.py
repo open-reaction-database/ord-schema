@@ -90,6 +90,12 @@ def test_rotovap():
     validations.validate_message(workup)
 
 
+def test_concentration_resolver_accepts_molar():
+    assert workups.CONCENTRATION_RESOLVER.resolve(
+        "0.5 M"
+    ) == reaction_pb2.Concentration(value=0.5, units=reaction_pb2.Concentration.MOLAR)
+
+
 def test_module_docstring_example():
     assert workups.__doc__ is not None
     _, marker, example = workups.__doc__.partition("is recorded as::")

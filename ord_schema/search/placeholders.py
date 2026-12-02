@@ -27,6 +27,7 @@ grammar's own checks apply to the text; and a placeholder never reaches a name
 resolver, where ``@A`` would be looked up as a compound.
 """
 
+import contextlib
 import enum
 import re
 from collections.abc import Mapping
@@ -34,6 +35,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from rdkit import Chem, rdBase
+from rdkit.Chem import rdChemReactions
 
 from ord_schema.search import query
 
@@ -182,9 +184,9 @@ def markers(question: str) -> set[str]:
 def classify(text: str) -> Placeholder:
     """Returns a structure as a placeholder, in the format its text is written in.
 
-    A reaction is a reaction SMARTS. A molecule RDKit reads as SMILES is a compound
-    SMILES unless it holds a wildcard, and anything else RDKit reads as SMARTS is a
-    compound SMARTS.
+    A molecule RDKit reads as SMILES is a compound SMILES unless it holds a wildcard.
+    Anything else RDKit reads as SMARTS is a compound SMARTS. Try reaction SMARTS
+    last so the ``>`` in a dative bond such as ``CN->[Pd]`` does not mark a reaction.
 
     Args:
         text: The structure.
@@ -198,15 +200,19 @@ def classify(text: str) -> Placeholder:
             reaction the grammar refuses, such as one with too many templates on a
             side.
     """
-    if ">" in text:
-        return Placeholder(format=StructureFormat.REACTION_SMARTS, text=text)
     with rdBase.BlockLogs():
         molecule = Chem.MolFromSmiles(text)
         pattern = Chem.MolFromSmarts(text)
+        reaction = None
+        if molecule is None and pattern is None and ">" in text:
+            with contextlib.suppress(ValueError, RuntimeError):
+                reaction = rdChemReactions.ReactionFromSmarts(text)
     if molecule is not None and molecule.GetNumAtoms() and not _has_wildcard(molecule):
         return Placeholder(format=StructureFormat.COMPOUND_SMILES, text=text)
     if pattern is not None and pattern.GetNumAtoms():
         return Placeholder(format=StructureFormat.COMPOUND_SMARTS, text=text)
+    if reaction is not None:
+        return Placeholder(format=StructureFormat.REACTION_SMARTS, text=text)
     raise PlaceholderError(f"{text!r} is not a SMILES, SMARTS, or reaction SMARTS")
 
 
@@ -357,10 +363,11 @@ def _substitute(
     for key, item in value.items():
         if isinstance(op, str) and op in _FIELDS and key in _SLOTS and is_name(item):
             field, text = _structure(op, item, structures)
-            if field in result or (field != key and field in value):
+            if any(value.get(slot) is not None for slot in _SLOTS if slot != key):
                 raise PlaceholderError(f"{op} names {item} beside another structure")
             result[field] = text
-        else:
+        elif key not in result:
+            # A null slot must not overwrite a placeholder already resolved here.
             nested = op if isinstance(op, str) else (context or key)
             result[key] = _substitute(item, structures, context=nested)
     return result
