@@ -424,10 +424,10 @@ class UnitResolver:
                 new_message.value = _WAVENUMBER_NM_CM / message.value
                 # Inverting maps the interval [value - precision, value + precision]
                 # onto an asymmetric one, so the converted precision is half its width.
-                # An interval reaching zero inverts to an unbounded one, which no
-                # precision describes -- the value still converts, so it is kept and
-                # the precision left unset rather than failing the whole conversion.
-                if message.precision and message.value != message.precision:
+                # An interval reaching or crossing zero inverts to an unbounded one,
+                # which no precision describes -- the value still converts, so it is
+                # kept and the precision left unset rather than failing the conversion.
+                if message.precision and message.value > message.precision:
                     new_message.precision = (
                         _WAVENUMBER_NM_CM
                         / 2
@@ -507,7 +507,7 @@ def canonical_precision(message: ord_schema.UnitMessage, target: str) -> float |
         The converted precision, or None when the message records no precision, no
         value to attach it to, no units, or units that cannot be converted to
         ``target``. Also None where the conversion declines to state one: an inverted
-        interval reaching zero is unbounded, and no number describes it.
+        interval reaching or crossing zero is unbounded, and no number describes it.
     """
     if not message.HasField("value") or not message.units:
         return None
