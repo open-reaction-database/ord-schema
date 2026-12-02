@@ -454,11 +454,12 @@ def test_unspecified_units_do_not_convert(resolver, message_type):
     """UNSPECIFIED is rejected as either source or target for every united message."""
     unspecified = message_type().UNSPECIFIED
     valid = next(iter(_unit_enum_values(message_type)))
-    with pytest.raises(KeyError):
+    missing_key = rf"^{unspecified}$"
+    with pytest.raises(KeyError, match=missing_key):
         resolver.convert(message_type(value=500.0, units=unspecified), valid)
-    with pytest.raises(KeyError):
+    with pytest.raises(KeyError, match=missing_key):
         resolver.convert(message_type(value=500.0, units=valid), unspecified)
-    with pytest.raises(KeyError):
+    with pytest.raises(KeyError, match=missing_key):
         resolver.convert(message_type(value=500.0, units=unspecified), unspecified)
 
 

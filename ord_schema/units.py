@@ -384,6 +384,11 @@ class UnitResolver:
 
         Returns:
             A new message with units, e.g., Mass, Length.
+
+        Raises:
+            KeyError: If the resolver rejects the unit string or either unit value
+                does not identify a supported unit for the message type.
+            ValueError: If the unit string names a unit for a different message type.
         """
         message_type = type(message)
         if isinstance(new_units, str):
