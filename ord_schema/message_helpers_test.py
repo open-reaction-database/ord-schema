@@ -576,6 +576,32 @@ class TestSetDativeBonds:
         assert bond_types[frozenset(["N", "Pd"])] == Chem.BondType.DATIVE
         assert bond_types[frozenset(["P", "Pd"])] == Chem.BondType.DATIVE
 
+    @pytest.mark.parametrize(
+        ("smiles", "donor"),
+        [
+            ("Cl[Pd]1P(C)(C)[Pd](Cl)P(C)(C)1", "P"),
+            # Unsanitized, the N stays 4-valent until its second Pd bond is converted.
+            ("Cl[Pd]1N(C)(C)[Pd](Cl)N(C)(C)1", "N"),
+        ],
+    )
+    def test_set_dative_bonds_bridging_ligand(self, smiles, donor):
+        # Each bridging donor keeps one covalent bond to Pd and donates to the other.
+        mol = Chem.MolFromSmiles(smiles, sanitize=False)
+        dative_mol = message_helpers.set_dative_bonds(mol)
+        for atom in dative_mol.GetAtoms():
+            if atom.GetSymbol() == donor:
+                assert sorted(
+                    bond.GetBondType()
+                    for bond in atom.GetBonds()
+                    if bond.GetOtherAtom(atom).GetSymbol() == "Pd"
+                ) == [Chem.BondType.SINGLE, Chem.BondType.DATIVE]
+
+    def test_set_dative_bonds_carbon_bridging_two_metals(self):
+        mol = Chem.MolFromSmiles("[Pd][C]([Pd])N")
+        dative_mol = message_helpers.set_dative_bonds(mol, from_atoms=("C",))
+        for atom in dative_mol.GetAtoms():
+            atom.GetValence(Chem.ValenceType.EXPLICIT)  # Raises if the cache is stale.
+
 
 _ROUND_TRIP_SUFFIXES = [
     ".pbtxt",
