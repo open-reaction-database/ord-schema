@@ -20,7 +20,7 @@ from typing import Annotated
 import pytest
 from pydantic import BaseModel, StringConstraints, ValidationError
 
-from ord_schema.search import placeholders
+from ord_schema.search import placeholders, query
 
 _COMPOUND_SMILES = placeholders.StructureFormat.COMPOUND_SMILES
 _COMPOUND_SMARTS = placeholders.StructureFormat.COMPOUND_SMARTS
@@ -158,6 +158,20 @@ def test_substitute_leaves_a_query_without_placeholders_alone():
         "limit": 3,
     }
     assert placeholders.substitute(query, {}) == query
+
+
+@pytest.mark.parametrize(
+    "slots",
+    [
+        {"smiles": "@A", "compound": None},
+        {"smiles": None, "compound": "@A"},
+        {"compound": "@A", "smiles": None},
+    ],
+)
+def test_substitute_accepts_null_structure_slots(slots):
+    clause = {"op": "same_compound", "path": "smiles", **slots}
+    resolved = placeholders.substitute(clause, {"@A": _SMILES})
+    assert query.SameCompound.model_validate(resolved).smiles == "CCO"
 
 
 @pytest.mark.parametrize(

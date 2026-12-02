@@ -363,10 +363,11 @@ def _substitute(
     for key, item in value.items():
         if isinstance(op, str) and op in _FIELDS and key in _SLOTS and is_name(item):
             field, text = _structure(op, item, structures)
-            if any(slot in value for slot in _SLOTS if slot != key):
+            if any(value.get(slot) is not None for slot in _SLOTS if slot != key):
                 raise PlaceholderError(f"{op} names {item} beside another structure")
             result[field] = text
-        else:
+        elif key not in result:
+            # A null slot must not overwrite a placeholder already resolved here.
             nested = op if isinstance(op, str) else (context or key)
             result[key] = _substitute(item, structures, context=nested)
     return result
