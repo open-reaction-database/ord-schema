@@ -444,6 +444,13 @@ def _reaction_template_key(mol: Chem.Mol) -> str:
     templates in ``(...)`` first. Sorting by that exact string keeps the two orders
     identical so stereo-group and coordinate-bond indices stay on the atoms and bonds
     they came from.
+
+    Args:
+        mol: A reaction template.
+
+    Returns:
+        ``Chem.MolToSmiles(mol)``, wrapped in ``(...)`` when it has more than one
+        fragment.
     """
     smiles = Chem.MolToSmiles(mol)
     return f"({smiles})" if "." in smiles else smiles
@@ -830,10 +837,11 @@ def generate_reaction_smiles(
                 # which no caller can catch. A ValueError is what callers handle.
                 raise ValueError(f"cannot parse component SMILES: {smiles!r}")
             if split_fragments:
-                # Daylight/RDKit reaction SMILES forbids component-level ``(...)`` in
-                # ``>agents>``, which ``ReactionToCXSmiles`` emits for multi-fragment
-                # agent templates. Splitting into single-fragment templates emits
-                # ``>a.b>`` that RDKit can read back.
+                # RDKit's reaction parser rejects component-level ``(...)`` in
+                # ``>agents>``, though it accepts it for reactants and products, and
+                # ``ReactionToCXSmiles`` writes it for any multi-fragment template.
+                # Splitting into single-fragment templates writes ``>a.b>``, which
+                # reads back.
                 templates.extend(
                     Chem.GetMolFrags(mol, asMols=True, sanitizeFrags=False)
                 )

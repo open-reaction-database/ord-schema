@@ -1253,7 +1253,7 @@ def test_generate_reaction_smiles_reindexes_multifragment_and_dative_components(
 
 
 def test_generate_reaction_smiles_splits_multifragment_agents():
-    # Daylight/RDKit reaction SMILES forbids (...) in >agents>, so multi-fragment salts
+    # RDKit's reaction parser rejects (...) in >agents>, so multi-fragment salts
     # and complexes in agents must be emitted as dot-separated fragments that RDKit can
     # parse back, keeping stoichiometry and fragment enhanced stereochemistry.
     reaction = _reaction_with_components()
