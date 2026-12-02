@@ -56,7 +56,7 @@ import pathlib
 import pyarrow.parquet as pq
 
 from ord_schema.artifacts import base, occurrences, pivot
-from ord_schema.logging import get_logger
+from ord_schema.logging import configure_logging, get_logger
 
 logger = get_logger(__name__)
 
@@ -278,4 +278,5 @@ def main(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
+    configure_logging()
     main(parse_args())

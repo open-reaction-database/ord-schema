@@ -22,7 +22,7 @@ import argparse
 import logging
 import os
 
-from ord_schema.logging import get_logger, silence_rdkit_logs
+from ord_schema.logging import configure_logging, get_logger, silence_rdkit_logs
 from ord_schema.orm import database, loading
 
 logger = get_logger(__name__)
@@ -109,4 +109,5 @@ def main(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
+    configure_logging()
     main(parse_args())

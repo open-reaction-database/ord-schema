@@ -78,6 +78,8 @@ print(output.info)         # never a problem; mostly suggestions, such as adding
 
 RDKit writes parse diagnostics straight to stderr. `ord_schema.logging.silence_rdkit_logs()` quiets them.
 
+`ord_schema` logs to named loggers and installs no handlers, so your own `logging.basicConfig` takes effect. To see its messages in the format its scripts use, call `ord_schema.logging.configure_logging()`.
+
 ### Assemble and write a dataset
 
 `updates.update_dataset` assigns the canonical `ord_dataset-*` and `ord-*` IDs and rewrites cross-references between reactions:

@@ -47,7 +47,7 @@ import pyarrow as pa
 from pandas.testing import assert_frame_equal
 from pydantic import BaseModel, model_validator
 
-from ord_schema.logging import get_logger
+from ord_schema.logging import configure_logging, get_logger
 from ord_schema.search import execute, nl, nl_log, placeholders, query
 
 logger = get_logger(__name__)
@@ -577,4 +577,5 @@ def main(argv: Sequence[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
+    configure_logging()
     main()

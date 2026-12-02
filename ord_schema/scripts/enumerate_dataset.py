@@ -17,7 +17,7 @@ import argparse
 import pathlib
 
 from ord_schema import message_helpers, templating
-from ord_schema.logging import get_logger
+from ord_schema.logging import configure_logging, get_logger
 
 logger = get_logger(__name__)
 
@@ -71,4 +71,5 @@ def main(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
+    configure_logging()
     main(parse_args())
