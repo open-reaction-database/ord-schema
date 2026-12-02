@@ -20,7 +20,7 @@ from typing import Annotated
 import pytest
 from pydantic import BaseModel, StringConstraints, ValidationError
 
-from ord_schema.search import placeholders
+from ord_schema.search import placeholders, query
 
 _COMPOUND_SMILES = placeholders.StructureFormat.COMPOUND_SMILES
 _COMPOUND_SMARTS = placeholders.StructureFormat.COMPOUND_SMARTS
@@ -52,9 +52,12 @@ def test_the_schema_states_the_text_bounds():
     ("text", "expected"),
     [
         ("c1ccccc1Br", _COMPOUND_SMILES),
+        ("CN->[Pd](Cl)Cl", _COMPOUND_SMILES),
         ("c1ccccc1*", _COMPOUND_SMARTS),
         ("[c;R1]-[Br,I]", _COMPOUND_SMARTS),
+        ("[c;R1]->[Pd]", _COMPOUND_SMARTS),
         ("C(=O)Cl.N>>C(=O)N", _REACTION_SMARTS),
+        ("CN->[Pd](Cl)Cl.C=C>>CCN", _REACTION_SMARTS),
     ],
 )
 def test_classify(text, expected):
@@ -63,7 +66,10 @@ def test_classify(text, expected):
     )
 
 
-@pytest.mark.parametrize("text", ["2-pyridone", "Pd(OAc)2", "CO2", "70%"])
+@pytest.mark.parametrize(
+    "text",
+    ["2-pyridone", "Pd(OAc)2", "CO2", "70%", "yield > 70%", "C>>C |bogus|"],
+)
 def test_classify_refuses_what_is_not_a_structure(text):
     with pytest.raises(
         placeholders.PlaceholderError,
@@ -155,6 +161,20 @@ def test_substitute_leaves_a_query_without_placeholders_alone():
 
 
 @pytest.mark.parametrize(
+    "slots",
+    [
+        {"smiles": "@A", "compound": None},
+        {"smiles": None, "compound": "@A"},
+        {"compound": "@A", "smiles": None},
+    ],
+)
+def test_substitute_accepts_null_structure_slots(slots):
+    clause = {"op": "same_compound", "path": "smiles", **slots}
+    resolved = placeholders.substitute(clause, {"@A": _SMILES})
+    assert query.SameCompound.model_validate(resolved).smiles == "CCO"
+
+
+@pytest.mark.parametrize(
     ("clause", "message"),
     [
         (
@@ -181,6 +201,19 @@ def test_substitute_leaves_a_query_without_placeholders_alone():
         ),
         (
             {"op": "substructure", "path": "smiles", "compound": "@B", "smarts": "CC"},
+            "substructure names @B beside another structure",
+        ),
+        (
+            {
+                "op": "same_compound",
+                "path": "smiles",
+                "smiles": "@A",
+                "compound": "aspirin",
+            },
+            "same_compound names @A beside another structure",
+        ),
+        (
+            {"op": "substructure", "path": "smiles", "compound": "@B", "smiles": "CC"},
             "substructure names @B beside another structure",
         ),
     ],
