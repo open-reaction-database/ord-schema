@@ -1116,11 +1116,12 @@ def set_dative_bonds(
                 ):
                     edit_mol.RemoveBond(nbr.GetIdx(), metal.GetIdx())
                     edit_mol.AddBond(nbr.GetIdx(), metal.GetIdx(), Chem.BondType.DATIVE)
+                    # Not strict: donors not yet converted are still hypervalent.
                     edit_mol.UpdatePropertyCache(strict=False)
 
             # Handles atoms other than carbon (P, N, O, S, etc.)
             # Converts atom-metal bond to dative if bonds to atom
-            # excedes its default valence
+            # exceeds its default valence
             elif nbr_atom in from_atoms and nbr_atom != "C":
                 if (
                     nbr.GetValence(Chem.ValenceType.EXPLICIT)
@@ -1132,6 +1133,7 @@ def set_dative_bonds(
                 ):
                     edit_mol.RemoveBond(nbr.GetIdx(), metal.GetIdx())
                     edit_mol.AddBond(nbr.GetIdx(), metal.GetIdx(), Chem.BondType.DATIVE)
+                    # Not strict: donors not yet converted are still hypervalent.
                     edit_mol.UpdatePropertyCache(strict=False)
 
     return edit_mol.GetMol()
