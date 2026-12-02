@@ -6340,6 +6340,21 @@ class TestFirstCommitsAlone:
         assert "this query reads the projection alone" in _messages(caplog)
 
 
+@pytest.mark.parametrize(
+    ("sql", "reads"),
+    [
+        ("SELECT reaction_id FROM arrivals", True),
+        # Matched across any whitespace, so a line break in the compiled SQL still
+        # counts as reading the history.
+        ("SELECT 1 FROM reactions JOIN\n    arrivals USING (reaction_id)", True),
+        ('SELECT count(*) AS "arrivals" FROM reactions', False),
+    ],
+)
+def test_reads_history_needs_the_relation_after_from_or_join(sql, reads):
+    assert query.HISTORY_TABLE == "arrivals"
+    assert execute._reads_history(sql) is reads
+
+
 _PYRIDINE_AS_REACTANT = _exists(
     {
         "op": "and",
