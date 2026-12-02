@@ -854,8 +854,8 @@ def _relations_read(sql: str, looked_up: dict[str, str]) -> str:
 
 
 def _reads_history(sql: str) -> bool:
-    """Returns whether compiled SQL reads the arrivals, matched as a whole word."""
-    return re.search(rf"\b{query.HISTORY_TABLE}\b", sql) is not None
+    """Returns whether compiled SQL reads the arrivals relation."""
+    return re.search(rf"\b(?:FROM|JOIN)\s+{query.HISTORY_TABLE}\b", sql) is not None
 
 
 def _group(entry_of: array.array, count: int) -> tuple[array.array, array.array]:

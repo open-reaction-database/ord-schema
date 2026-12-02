@@ -436,6 +436,26 @@ def smiles_from_compound(
     return None
 
 
+def _reaction_template_key(mol: Chem.Mol) -> str:
+    """Returns the SMILES string RDKit sorts a reaction template by.
+
+    ``ReactionToCXSmiles`` numbers a CXSMILES extension against the order templates were
+    added and then sorts each role's written SMILES strings, wrapping multi-fragment
+    templates in ``(...)`` first. Sorting by that exact string keeps the two orders
+    identical so stereo-group and coordinate-bond indices stay on the atoms and bonds
+    they came from.
+
+    Args:
+        mol: A reaction template.
+
+    Returns:
+        ``Chem.MolToSmiles(mol)``, wrapped in ``(...)`` when it has more than one
+        fragment.
+    """
+    smiles = Chem.MolToSmiles(mol)
+    return f"({smiles})" if "." in smiles else smiles
+
+
 def reaction_smiles_without_agents(reaction_smiles: str) -> str | None:
     """Returns a reaction SMILES with its agent block removed, or None if unreadable.
 
@@ -464,9 +484,9 @@ def reaction_smiles_without_agents(reaction_smiles: str) -> str | None:
         if reaction is None:
             return None
         without_agents = rdChemReactions.ChemicalReaction()
-        for mol in sorted(reaction.GetReactants(), key=Chem.MolToSmiles):
+        for mol in sorted(reaction.GetReactants(), key=_reaction_template_key):
             without_agents.AddReactantTemplate(mol)
-        for mol in sorted(reaction.GetProducts(), key=Chem.MolToSmiles):
+        for mol in sorted(reaction.GetProducts(), key=_reaction_template_key):
             without_agents.AddProductTemplate(mol)
         if not without_agents.GetNumReactantTemplates():
             return None
@@ -804,17 +824,30 @@ def generate_reaction_smiles(
     # reaction SMILES at all. Building the reaction lets RDKit re-emit one block for the
     # whole reaction, with the atom indices it refers to recomputed.
     built = rdChemReactions.ChemicalReaction()
-    for add, group in (
-        (built.AddReactantTemplate, reactants),
-        (built.AddAgentTemplate, agents),
-        (built.AddProductTemplate, products),
+    for add, group, split_fragments in (
+        (built.AddReactantTemplate, reactants, False),
+        (built.AddAgentTemplate, agents, True),
+        (built.AddProductTemplate, products, False),
     ):
+        templates: list[Chem.Mol] = []
         for smiles in sorted(group):
             mol = Chem.MolFromSmiles(smiles)
             if mol is None:
                 # RDKit accepts a null template and then dies with SIGSEGV writing it,
                 # which no caller can catch. A ValueError is what callers handle.
                 raise ValueError(f"cannot parse component SMILES: {smiles!r}")
+            if split_fragments:
+                # RDKit's reaction parser rejects component-level ``(...)`` in
+                # ``>agents>``, though it accepts it for reactants and products, and
+                # ``ReactionToCXSmiles`` writes it for any multi-fragment template.
+                # Splitting into single-fragment templates writes ``>a.b>``, which
+                # reads back.
+                templates.extend(
+                    Chem.GetMolFrags(mol, asMols=True, sanitizeFrags=False)
+                )
+            else:
+                templates.append(mol)
+        for mol in sorted(templates, key=_reaction_template_key):
             add(mol)
     try:
         reaction_smiles = rdChemReactions.ReactionToCXSmiles(built)
@@ -1116,10 +1149,12 @@ def set_dative_bonds(
                 ):
                     edit_mol.RemoveBond(nbr.GetIdx(), metal.GetIdx())
                     edit_mol.AddBond(nbr.GetIdx(), metal.GetIdx(), Chem.BondType.DATIVE)
+                    # Not strict: donors not yet converted are still hypervalent.
+                    edit_mol.UpdatePropertyCache(strict=False)
 
             # Handles atoms other than carbon (P, N, O, S, etc.)
             # Converts atom-metal bond to dative if bonds to atom
-            # excedes its default valence
+            # exceeds its default valence
             elif nbr_atom in from_atoms and nbr_atom != "C":
                 if (
                     nbr.GetValence(Chem.ValenceType.EXPLICIT)
@@ -1131,6 +1166,8 @@ def set_dative_bonds(
                 ):
                     edit_mol.RemoveBond(nbr.GetIdx(), metal.GetIdx())
                     edit_mol.AddBond(nbr.GetIdx(), metal.GetIdx(), Chem.BondType.DATIVE)
+                    # Not strict: donors not yet converted are still hypervalent.
+                    edit_mol.UpdatePropertyCache(strict=False)
 
     return edit_mol.GetMol()
 
