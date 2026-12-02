@@ -642,7 +642,7 @@ class Substructure(_Node):
                 # atom matches nothing -- [H]OC finds no methanol, and says nothing
                 # about why. Folding them into heavy-atom H counts asks the question
                 # the corpus can answer.
-                rewritten = Chem.MolToSmarts(merged)
+                rewritten = Chem.MolToCXSmarts(merged)
                 warnings.warn(
                     f"SMARTS {self.smarts!r} names hydrogens that a stored molecule "
                     f"holds implicitly, and would match nothing; rewritten as "
@@ -790,7 +790,7 @@ def _reaction_templates(smarts: str) -> tuple[list[str], list[str], list[str]]:
     """
     try:
         reaction = rdChemReactions.ReactionFromSmarts(smarts)
-    except ValueError as error:
+    except (ValueError, RuntimeError) as error:
         raise ValueError(f"reaction SMARTS does not parse: {smarts!r}") from error
     if reaction is None:
         raise ValueError(f"reaction SMARTS does not parse: {smarts!r}")
@@ -805,7 +805,7 @@ def _reaction_templates(smarts: str) -> tuple[list[str], list[str], list[str]]:
             unmapped = Chem.Mol(template)
             for atom in unmapped.GetAtoms():
                 atom.SetAtomMapNum(0)
-            side.append(Chem.MolToSmarts(unmapped))
+            side.append(Chem.MolToCXSmarts(unmapped))
         sides.append(side)
     return sides[0], sides[1], sides[2]
 

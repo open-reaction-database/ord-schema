@@ -708,6 +708,18 @@ def test_a_pattern_drawn_as_a_racemate_matches_only_the_racemate(chiral_corpus):
         "smarts": f"{_ALANINE} |&1:1|",
     }
     assert _search(chiral_corpus, _exists(pattern)) == {"ord-ch04"}
+    assert _search(
+        chiral_corpus,
+        {"op": "reaction_smarts", "smarts": f"{_ALANINE}>> |&1:1|"},
+    ) == {"ord-ch04"}
+    folded = {
+        "op": "substructure",
+        "path": "smiles",
+        "smarts": "[H]OC(=O)[C@@H](C)N |&1:4|",
+    }
+    with pytest.warns(UserWarning, match="rewritten"):
+        matched = _search(chiral_corpus, _exists(folded))
+    assert matched == {"ord-ch04"}
 
 
 def _role_and_structure(smarts, role):
