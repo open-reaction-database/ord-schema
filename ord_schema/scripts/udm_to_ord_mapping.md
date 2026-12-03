@@ -112,7 +112,7 @@ SURF nests reactants/products/conditions under `VARIATION/SECTION`; the converte
 | `STIRRING` (free text) | `conditions.stirring.details` + `.type` + `.rate.rpm` | See [Stirring](#stirring) |
 | `REFLUX` | `conditions.reflux` | True when value is `true`, `yes`, or `1` |
 | `PH` exact or min/max; `<PH>7.0</PH>` | `conditions.ph` | Complete ranges use the midpoint; the range remains in `details` because ORD pH has no precision field |
-| `PREPARATION` | `setup.environment.type`, or `notes.procedure_details` | The first keyword match (`fume hood`, `bench top`, `glove box`, `glove bag`) in any group sets the environment; a keyword of another type stays in `conditions.details`. Any other text, from `CONDITIONS` or `CONDITION_GROUP`, is procedure notes |
+| `PREPARATION` | `setup.environment.type`, or `notes.procedure_details` | The first keyword match (`fume hood`, `bench top`, `glove box`, `glove bag`) in `CONDITIONS` or any group sets the environment; a keyword of another type stays in `conditions.details`. Any other text, from `CONDITIONS` or `CONDITION_GROUP`, is procedure notes |
 | `VESSEL/VESSEL_TYPE` | `setup.vessel.type` | `round bottom flask`/`rbf`, `vial`, `well plate`, `tube`, `microwave vial`, `nmr tube`, `pressure flask`, `pressure reactor` |
 | `VESSEL/DETAILS` | `setup.vessel.details` | |
 

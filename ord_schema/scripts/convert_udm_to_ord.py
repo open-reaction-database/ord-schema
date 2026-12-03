@@ -768,7 +768,19 @@ def _map_conditions(
     groups = _condition_groups(conditions)
     if not groups:
         return
-    represented_environment = _map_environment(groups, pb2_reaction)
+    # CONDITIONS may carry PREPARATION beside its CONDITION_GROUP children.
+    outer = (
+        {}
+        if groups[0] is conditions
+        else {key: value for key, value in conditions.items() if key == "PREPARATION"}
+    )
+    represented_environment = _map_environment([outer, *groups], pb2_reaction)
+    _append_condition_details(
+        pb2_reaction,
+        _condition_group_details(
+            _group_with_unrepresented_preparation(outer, represented_environment)
+        ),
+    )
     if len(groups) > 1:
         pb2_reaction.conditions.conditions_are_dynamic = True
         for index, group in enumerate(groups, start=1):
@@ -926,15 +938,15 @@ def _map_conditions(
 
 
 def _map_environment(
-    groups: list[dict], pb2_reaction: reaction_pb2.Reaction
+    nodes: list[dict], pb2_reaction: reaction_pb2.Reaction
 ) -> reaction_pb2.ReactionSetup.ReactionEnvironment.ReactionEnvironmentType | None:
     """Sets setup.environment from the first PREPARATION that is a known keyword.
 
     Any other PREPARATION text is procedure, which _map_notes records. The
     returned type is the one keyword ORD can store; later keywords are not.
     """
-    for group in groups:
-        for text in _preparation_texts(group):
+    for node in nodes:
+        for text in _preparation_texts(node):
             env_type = _ENVIRONMENT_TYPES.get(text.lower())
             if env_type is not None:
                 pb2_reaction.setup.environment.type = env_type

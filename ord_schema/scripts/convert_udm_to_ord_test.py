@@ -1223,6 +1223,36 @@ def test_second_environment_in_one_group_stays_in_details(tmp_path):
     assert reaction.conditions.details == "preparation fume hood"
 
 
+def test_conditions_level_environment_beside_condition_group(tmp_path):
+    """CONDITIONS-level PREPARATION beside a CONDITION_GROUP sets the environment."""
+    xml = textwrap.dedent("""\
+        <UDM>
+          <LEGAL><TITLE>Test</TITLE></LEGAL>
+          <MOLECULES><MOLECULE ID="M1"><NAME>A</NAME></MOLECULE></MOLECULES>
+          <REACTIONS><REACTION ID="R1"><VARIATION>
+            <REACTANT><MOLECULE MOL_ID="M1"/></REACTANT>
+            <CONDITIONS>
+              <PREPARATION>fume hood</PREPARATION>
+              <PREPARATION>glove box</PREPARATION>
+              <CONDITION_GROUP>
+                <TEMPERATURE><exact>20</exact></TEMPERATURE>
+              </CONDITION_GROUP>
+            </CONDITIONS>
+          </VARIATION></REACTION></REACTIONS>
+        </UDM>
+    """)
+    p = tmp_path / "conditions_level_environment.xml"
+    p.write_text(xml)
+    reaction = conv.convert(p).reactions[0]
+
+    assert (
+        reaction.setup.environment.type
+        == reaction_pb2.ReactionSetup.ReactionEnvironment.FUME_HOOD
+    )
+    assert reaction.notes.procedure_details == ""
+    assert reaction.conditions.details == "preparation glove box"
+
+
 def test_condition_ranges_and_unmapped_fields_are_preserved(tmp_path):
     """Ranges map structurally while unsupported condition fields remain as text."""
     xml = textwrap.dedent("""\
