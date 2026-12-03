@@ -1163,6 +1163,8 @@ def _stereo_groups(reaction_smiles: str):
         "CCO.C[C@H](N)O>CO>C[C@H](N)OCC |o1:4|",
         "(C[C@H](N)O.Cl).BrC>CO>C[C@H](N)OCC |o1:1|",
         "BrC.(C[C@H](N)O.Cl)>CO>C[C@H](N)OCC |o1:3|",
+        # A Kekule ring sorts first as written and after CC... once sanitized.
+        "C1=CC=CC=C1.CC[C@H](F)Cl>O>C |o1:8|",
     ],
 )
 def test_reaction_smiles_without_agents_reindexes_enhanced_stereochemistry(value):
@@ -1176,6 +1178,24 @@ def test_reaction_smiles_without_agents_reindexes_enhanced_stereochemistry(value
     assert "|o1:" in without_agents
     assert _stereo_groups(without_agents) == _stereo_groups(value)
     assert _stereo_groups(value) == [(3, "CHI_TETRAHEDRAL_CCW")]
+
+
+def test_reaction_smiles_without_agents_keeps_a_coordinate_bond_on_its_atoms():
+    # |C:...| numbers atoms and bonds in the same order stereo groups number atoms;
+    # numbered against the unsanitized order it named a bond past the end of the
+    # template, and RDKit could not read the string back.
+    without_agents = message_helpers.reaction_smiles_without_agents(
+        "C1=CC=CC=C1.C[31P](C)(C)->[Pd](Cl)Cl>O>C"
+    )
+    assert without_agents is not None
+    reaction = rdChemReactions.ReactionFromSmarts(without_agents, useSmiles=True)
+    dative = [
+        (bond.GetBeginAtom().GetSymbol(), bond.GetEndAtom().GetSymbol())
+        for mol in reaction.GetReactants()
+        for bond in mol.GetBonds()
+        if bond.GetBondType() == Chem.BondType.DATIVE
+    ]
+    assert dative == [("P", "Pd")]
 
 
 @pytest.mark.parametrize("value", [">>", "CCO>>", ">CO.[Pd]>", ">>CCC"])

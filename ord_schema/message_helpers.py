@@ -484,9 +484,9 @@ def reaction_smiles_without_agents(reaction_smiles: str) -> str | None:
         if reaction is None:
             return None
         without_agents = rdChemReactions.ChemicalReaction()
-        for mol in sorted(reaction.GetReactants(), key=_reaction_template_key):
+        for mol in reaction.GetReactants():
             without_agents.AddReactantTemplate(mol)
-        for mol in sorted(reaction.GetProducts(), key=_reaction_template_key):
+        for mol in reaction.GetProducts():
             without_agents.AddProductTemplate(mol)
         if not without_agents.GetNumReactantTemplates():
             return None
@@ -495,7 +495,14 @@ def reaction_smiles_without_agents(reaction_smiles: str) -> str | None:
         # Recorded values are held to the same bar as generated ones; being deposited
         # is not evidence of being well formed.
         _validate_reaction(without_agents)
-        return rdChemReactions.ReactionToCXSmiles(without_agents) or None
+        # Sorted only now: the parser leaves templates unsanitized, and sanitizing
+        # rewrites a Kekule ring as aromatic, which changes where its SMILES sorts.
+        ordered = rdChemReactions.ChemicalReaction()
+        for mol in sorted(without_agents.GetReactants(), key=_reaction_template_key):
+            ordered.AddReactantTemplate(mol)
+        for mol in sorted(without_agents.GetProducts(), key=_reaction_template_key):
+            ordered.AddProductTemplate(mol)
+        return rdChemReactions.ReactionToCXSmiles(ordered) or None
     except (ValueError, RuntimeError):
         # RDKit raises RuntimeError, not ValueError, for a malformed extension block.
         return None
