@@ -135,11 +135,11 @@ _UNIT_SYNONYMS: dict[type[ord_schema.UnitMessage], dict[ProtoEnumMember, list[st
         ],
     },
     reaction_pb2.FlowRate: {
-        reaction_pb2.FlowRate.MICROLITER_PER_MINUTE: ["μL/min", "uL/min"],
-        reaction_pb2.FlowRate.MICROLITER_PER_SECOND: ["μL/s", "uL/s"],
+        reaction_pb2.FlowRate.MICROLITER_PER_MINUTE: ["μL/min", "µL/min", "uL/min"],
+        reaction_pb2.FlowRate.MICROLITER_PER_SECOND: ["μL/s", "µL/s", "uL/s"],
         reaction_pb2.FlowRate.MILLILITER_PER_MINUTE: ["mL/min"],
         reaction_pb2.FlowRate.MILLILITER_PER_SECOND: ["mL/s"],
-        reaction_pb2.FlowRate.MICROLITER_PER_HOUR: ["μL/h", "uL/h"],
+        reaction_pb2.FlowRate.MICROLITER_PER_HOUR: ["μL/h", "µL/h", "uL/h"],
     },
 }
 
@@ -292,9 +292,9 @@ class UnitResolver:
                         raise KeyError(f"duplicated unit: {string_unit}")
                     self._resolver[string_unit] = (message, unit)
         # Values must have zero or one decimal point. Whitespace between the
-        # value and the unit is optional. Units may contain "/" and "^" (flow rates,
-        # "1/cm", "cm^-1"), "⁻" ("cm⁻¹"), and end in "-1" ("cm-1"); any other hyphen
-        # is left to the range syntax.
+        # value and the unit is optional. Units may contain "/", "^", and "⁻"
+        # ("mL/min", "1/cm", "cm^-1", "cm⁻¹") and may end in "-1" ("cm-1").
+        # Other hyphens are permitted only in the numeric part, as in "1-2 h".
         self._pattern = re.compile(
             r"(-?\d+\.?\d*(?:[eE]-?\d+)?)(?:[-±](-?\d+\.?\d*))?"
             r"\s*([\w\sμ°/^⁻]+(?:-1)?)\.?"
@@ -316,6 +316,7 @@ class UnitResolver:
         Raises:
             ValueError: if string does not contain a value with units, or if
                 the value is invalid.
+            KeyError: if the unit is unrecognized or forbidden.
         """
         # NOTE(kearnes): Use fullmatch() to catch cases with multiple matches.
         match = self._pattern.fullmatch(string.strip().replace("−", "-"))

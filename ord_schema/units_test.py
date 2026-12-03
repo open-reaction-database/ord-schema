@@ -58,6 +58,12 @@ def resolver() -> units.UnitResolver:
             "0.12 nL",
             reaction_pb2.Volume(value=0.12, units=reaction_pb2.Volume.NANOLITER),
         ),
+        (
+            "5 µL/min",
+            reaction_pb2.FlowRate(
+                value=5, units=reaction_pb2.FlowRate.MICROLITER_PER_MINUTE
+            ),
+        ),
     ],
 )
 def test_resolve(resolver, string, expected):
