@@ -58,8 +58,8 @@ env:
   # The index sits in ord-artifacts beside the build, outside the directories
   # upload_artifacts manages, so publishing a build leaves it alone.
   INDEX_PATH: indexes/arrivals_index.parquet
-  # Holds every version of ord-data's dataset files; the Hugging Face mirror its
-  # .lfsconfig names does not.
+  # Holds every version of ord-data's dataset files, for any the Hugging Face mirror
+  # its .lfsconfig names lacks.
   ORD_DATA_GITHUB_LFS: https://github.com/open-reaction-database/ord-data.git/info/lfs
   # The runner's temporary disk, which has more room than the workspace's.
   WORK: /mnt/derive
@@ -102,17 +102,27 @@ jobs:
           git -C "${WORK}/ord-data" lfs install --local
           git -C "${WORK}/ord-data" lfs pull
           echo "commit=$(git -C "${WORK}/ord-data" rev-parse --short HEAD)" >> "${GITHUB_OUTPUT}"
-      - name: Extend the index of first commits
-        if: ${{ !inputs.rebuild_index }}
-        # The walk reads only the dataset versions added since the index's head. The
-        # mirror lacks some of them, and git-lfs exits non-zero when it does, so a
-        # second fetch from GitHub's LFS store takes what the mirror could not serve.
+      - name: Walk ord-data's history
+        # Extends the published index from its head, reading only the dataset versions
+        # added since, or with rebuild_index walks every version from the root. git-lfs
+        # exits non-zero when the mirror lacks a version, so a second fetch from
+        # GitHub's LFS store takes what the mirror could not serve.
+        env:
+          REBUILD: ${{ inputs.rebuild_index }}
         run: |
-          hf download "${ORD_ARTIFACTS}" "${INDEX_PATH}" --repo-type=dataset \
-            --local-dir="${BUILD}"
           index="${BUILD}/${INDEX_PATH}"
-          head="$(python -c 'import sys; from ord_schema.artifacts import history; print(history.read_index(sys.argv[1]).head)' "${index}")"
-          mapfile -t commits < <(git -C "${WORK}/ord-data" rev-list --first-parent "${head}..HEAD")
+          if [[ "${REBUILD}" == true ]]; then
+            mkdir -p "$(dirname "${index}")"
+            range=HEAD
+            options=(--rebuild)
+          else
+            hf download "${ORD_ARTIFACTS}" "${INDEX_PATH}" --repo-type=dataset \
+              --local-dir="${BUILD}"
+            head="$(python -c 'import sys; from ord_schema.artifacts import history; print(history.read_index(sys.argv[1]).head)' "${index}")"
+            range="${head}..HEAD"
+            options=()
+          fi
+          mapfile -t commits < <(git -C "${WORK}/ord-data" rev-list --first-parent "${range}")
           if (( ${#commits[@]} )); then
             if ! git -C "${WORK}/ord-data" lfs fetch origin "${commits[@]}"; then
               git -C "${WORK}/ord-data" -c lfs.url="${ORD_DATA_GITHUB_LFS}" \
@@ -120,19 +130,7 @@ jobs:
             fi
           fi
           python -m ord_schema.artifacts.scripts.index_arrivals \
-            --ord_data="${WORK}/ord-data" --output="${index}"
-      - name: Walk ord-data's history from the root
-        if: ${{ inputs.rebuild_index }}
-        # The mirror lacks the older versions of the dataset files, so this fetch reads
-        # GitHub's LFS store.
-        run: |
-          index="${BUILD}/${INDEX_PATH}"
-          mkdir -p "$(dirname "${index}")"
-          mapfile -t commits < <(git -C "${WORK}/ord-data" rev-list --first-parent HEAD)
-          git -C "${WORK}/ord-data" -c lfs.url="${ORD_DATA_GITHUB_LFS}" \
-            lfs fetch origin "${commits[@]}"
-          python -m ord_schema.artifacts.scripts.index_arrivals \
-            --ord_data="${WORK}/ord-data" --output="${index}" --rebuild
+            --ord_data="${WORK}/ord-data" --output="${index}" "${options[@]}"
       - name: Derive
         run: >
           python .claude/skills/publish-artifacts/scripts/derive_tree.py

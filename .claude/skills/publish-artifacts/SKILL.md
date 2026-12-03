@@ -30,9 +30,10 @@ GitHub OIDC token for an hour-long token that writes to ord-artifacts alone.
 
 The index of first commits lives in ord-artifacts at `indexes/arrivals_index.parquet`,
 outside the directories `upload_artifacts` manages. Each run extends the published
-index and publishes it after the build. `rebuild_index` walks from the root instead,
-fetching every version from GitHub's LFS store (step 2); a run needs it, or an index
-pushed by hand, when ord-artifacts holds none. `allow_deletes` passes
+index and publishes it after the build. `rebuild_index` walks from the root instead
+(step 2); a run needs it, or an index pushed by hand, when ord-artifacts holds none.
+Either way the dataset versions come from the Hugging Face mirror, and from GitHub's
+LFS store for any the mirror lacks. `allow_deletes` passes
 `--allow_deletes` to the dry run and the upload; see
 [When the upload refuses to delete](#when-the-upload-refuses-to-delete) for when it is
 meant.
@@ -73,9 +74,9 @@ PREVIOUS=~/ord/artifacts-previous
    ```
 
    The walk reads every version of every dataset file on the chain it walks. The
-   Hugging Face mirror lacks the older versions, so where that fetch reports objects the
-   mirror does not have, as a walk from the root always does, fetch them once from
-   GitHub's LFS store, which costs GitHub bandwidth:
+   Hugging Face mirror holds them all, those replaced before it began on its
+   `github-history` branch. Where that fetch reports objects the mirror does not have,
+   fetch them from GitHub's LFS store, which costs GitHub bandwidth:
 
    ```sh
    git -C $ORD_DATA -c lfs.url=https://github.com/open-reaction-database/ord-data.git/info/lfs \
