@@ -198,8 +198,18 @@ jobs:
     needs: derive
     runs-on: ubuntu-latest
     # The environment's required reviewers hold this job until one approves it, after
-    # reading the derive job's summary. Its HF_TOKEN secret writes to ord-artifacts.
+    # reading the derive job's summary, and it accepts runs from main only.
     environment: ord-artifacts
+    permissions:
+      contents: read
+      # ord-artifacts names this workflow on main as a trusted publisher, so the job
+      # trades its OIDC token for a Hub token that writes to that repository alone and
+      # expires within the hour. Each upload step exchanges a token of its own.
+      id-token: write
+    env:
+      HF_OIDC_RESOURCE: datasets/open-reaction-database/ord-artifacts
+      # The locked huggingface-hub predates the exchange, so a newer CLI performs it.
+      TOKEN_EXCHANGE: huggingface-hub==2.5.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -224,9 +234,11 @@ jobs:
       - name: Publish the build
         env:
           ALLOW_DELETES: ${{ inputs.allow_deletes }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           MESSAGE: Derive from ord-data ${{ needs.derive.outputs.ord_data_commit }}
         run: |
+          HF_TOKEN="$(uvx --from "${TOKEN_EXCHANGE}" hf auth token)"
+          echo "::add-mask::${HF_TOKEN}"
+          export HF_TOKEN
           options=()
           if [[ "${ALLOW_DELETES}" == true ]]; then
             options+=(--allow_deletes)
@@ -236,8 +248,10 @@ jobs:
       - name: Publish the index of first commits
         # An unchanged index makes no commit.
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           MESSAGE: Walk ord-data to ${{ needs.derive.outputs.ord_data_commit }}
-        run: >
-          hf upload "${ORD_ARTIFACTS}" "${BUILD}/${INDEX_PATH}" "${INDEX_PATH}"
-          --repo-type=dataset --commit-message="${MESSAGE}"
+        run: |
+          HF_TOKEN="$(uvx --from "${TOKEN_EXCHANGE}" hf auth token)"
+          echo "::add-mask::${HF_TOKEN}"
+          export HF_TOKEN
+          hf upload "${ORD_ARTIFACTS}" "${BUILD}/${INDEX_PATH}" "${INDEX_PATH}" \
+            --repo-type=dataset --commit-message="${MESSAGE}"

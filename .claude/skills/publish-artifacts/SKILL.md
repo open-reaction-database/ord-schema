@@ -22,8 +22,11 @@ steps below on a fresh runner when dispatched from the Actions tab. It derives i
 empty tree, so no file is skipped as current, and writes the comparison with the
 published build and the dry run to the run's summary. Its `publish` job then waits on
 the `ord-artifacts` environment: read the summary, confirm any change of schema version
-or RDKit, and approve. The environment needs required reviewers and an `HF_TOKEN`
-secret with write access to ord-artifacts.
+or RDKit, and approve. The environment requires a reviewer and accepts runs from `main`
+only. The job holds no Hugging Face token: ord-artifacts lists this workflow under
+Settings → Trusted Publishers (repository `open-reaction-database/ord-schema`, branch
+`main`, workflow `derive_artifacts.yml`), and each upload step exchanges the job's
+GitHub OIDC token for an hour-long token that writes to ord-artifacts alone.
 
 The index of first commits lives in ord-artifacts at `indexes/arrivals_index.parquet`,
 outside the directories `upload_artifacts` manages. Each run extends the published
