@@ -27,9 +27,8 @@ only. The job holds no Hugging Face token: ord-artifacts lists this workflow und
 Settings → Trusted Publishers (repository `open-reaction-database/ord-schema`, branch
 `main`, workflow `derive_artifacts.yml`), and each upload step exchanges the job's
 GitHub OIDC token for an hour-long token that writes to ord-artifacts alone. On the
-standard 4-vCPU runner, the first run's derive took 1 h 51 min (2026-12-03, 94
-datasets): projections 29 min, structures and arrivals 39 min, pivots 42 min,
-occurrences 12 s.
+standard `ubuntu-latest` runner the derive took 1 h 50 min (2026-12-03, 94 datasets):
+projections 29 min, structures and arrivals 39 min, pivots 42 min, occurrences 12 s.
 
 The index of first commits lives in ord-artifacts at `indexes/arrivals_index.parquet`,
 outside the directories `upload_artifacts` manages. Each run extends the published

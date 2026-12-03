@@ -104,10 +104,10 @@ jobs:
           git -C "${WORK}/ord-data" lfs pull
           echo "commit=$(git -C "${WORK}/ord-data" rev-parse --short HEAD)" >> "${GITHUB_OUTPUT}"
       - name: Download the published build
-        # Before the derive, so that a failure here costs minutes rather than the run.
-        # Git LFS asks for the files in batches, where hf download makes API requests
-        # for each one, more than the Hub allows an anonymous client in its rate limit's
-        # window.
+        # Runs before the derive, so a failure here costs minutes, not the derive's
+        # hours. Git LFS asks the Hub for files in batches; hf download makes API
+        # requests for each file, more than the Hub allows an anonymous client within
+        # its rate limit.
         run: |
           GIT_LFS_SKIP_SMUDGE=1 git clone --quiet --depth=1 \
             "https://huggingface.co/datasets/${ORD_ARTIFACTS}" "${WORK}/published"
