@@ -425,7 +425,6 @@ def _compound_amount(compound_entry: dict) -> reaction_pb2.Amount | None:
         if raw is None:
             continue
         unit_raw = compound_entry.get("AMOUNT_UNIT") or compound_entry.get("UNIT")
-        # XSD defaults: molType → mol, massType → g, VOLUME → L.
         parsed = _parse_amount(
             raw,
             unit_raw,
@@ -523,8 +522,7 @@ def etree_to_dict(t: ET.Element) -> dict:
     if t.attrib:
         d[t.tag].update(("@" + k, v) for k, v in t.attrib.items())
     if t.text:
-        # MolBlock text is column- and line-sensitive, so it is kept verbatim here
-        # and normalised in _normalize_molblock() instead.
+        # Column- and line-sensitive MolBlock text is left for _normalize_molblock().
         text = t.text if t.tag in _RAW_TEXT_TAGS else t.text.strip()
         if children or t.attrib:
             if text.strip():
@@ -874,7 +872,6 @@ def _map_conditions(
             pb2_reaction.conditions.stirring.rate.rpm = int(rpm_match.group(1))
         captured.add("STIRRING")
 
-    # Reflux
     reflux_raw = cg.get("REFLUX")
     if reflux_raw is not None:
         pb2_reaction.conditions.reflux = str(reflux_raw).strip().lower() in (
@@ -902,11 +899,6 @@ def _map_conditions(
         ):
             captured.add("TIME")
 
-    # PREPARATION was handled by _map_environment and _map_notes.
-    if "PREPARATION" in cg:
-        captured.add("PREPARATION")
-
-    # Vessel
     vessel_raw = cg.get("VESSEL") or variation.get("VESSEL")
     if isinstance(vessel_raw, dict):
         vessel_type_raw = str(vessel_raw.get("VESSEL_TYPE", "")).strip().lower()
@@ -926,7 +918,10 @@ def _map_conditions(
 
     _append_condition_details(
         pb2_reaction,
-        _condition_group_details(cg, exclude=frozenset(captured)),
+        _condition_group_details(
+            _group_with_unrepresented_preparation(cg, represented_environment),
+            exclude=frozenset(captured),
+        ),
     )
 
 
@@ -956,8 +951,8 @@ def _group_with_unrepresented_preparation(
     """Returns a group whose PREPARATION is only text stored nowhere else.
 
     The environment type returned by _map_environment is setup.environment.
-    Non-keyword text is notes.procedure_details. A different keyword is kept
-    so a later stage still records the change of environment.
+    Non-keyword text is notes.procedure_details. A keyword of another type is
+    kept, since setup.environment holds only one.
     """
     kept = [
         text
@@ -1242,10 +1237,9 @@ def _map_provenance(
 
     ``experimenter`` is the UDM SCIENTIST only, and stays unset when the export
     has none. ``record_created.person`` is that scientist, or the CLI depositor
-    when there is no scientist — never a mix of the two identities. ``--email``
-    still fills ``record_created.person.email`` when the scientist has no email,
-    because ORD validation requires it. Dataset ``--name`` / ``--description``
-    are separate packaging overrides (CLI wins).
+    when there is no scientist — never a mix of the two identities. ``email``
+    fills ``record_created.person.email`` when the scientist has no email,
+    because ORD validation requires it.
     """
     legal = udm.get("LEGAL") or {}
 
@@ -1617,7 +1611,6 @@ def main(args: argparse.Namespace) -> None:
         include_udm_xml=args.include_udm_xml,
     )
 
-    # Catch ValidationError and exit cleanly with optional CLI hints.
     if not args.no_validate:
         try:
             validations.validate_datasets({"_COMBINED": dataset})
@@ -1631,7 +1624,6 @@ def main(args: argparse.Namespace) -> None:
             )
             sys.exit(1)
 
-    # Sanitise dataset name before using as a default filename.
     if args.output:
         output_path = pathlib.Path(args.output)
     elif dataset.name:
