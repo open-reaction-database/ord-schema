@@ -14,6 +14,24 @@ see a dataset the repository does not hold yet, nor anything on the first publis
 `fetch_artifacts` would serve that partial build to every reader.
 `scripts/check_tree.py` closes that gap: **run it before every upload.**
 
+## In GitHub Actions
+
+The **Derive artifacts** workflow
+([`derive_artifacts.yml`](../../../.github/workflows/derive_artifacts.yml)) runs the
+steps below on a fresh runner when dispatched from the Actions tab. It derives into an
+empty tree, so no file is skipped as current, and writes the comparison with the
+published build and the dry run to the run's summary. Its `publish` job then waits on
+the `ord-artifacts` environment: read the summary, confirm any change of schema version
+or RDKit, and approve. The environment needs required reviewers and an `HF_TOKEN`
+secret with write access to ord-artifacts.
+
+The index of first commits lives in ord-artifacts at `indexes/arrivals_index.parquet`,
+outside the directories `upload_artifacts` manages. Each run extends the published
+index and publishes it after the build. `rebuild_index` walks from the root instead,
+fetching every version from GitHub's LFS store (step 2); a run needs it, or an index
+pushed by hand, when ord-artifacts holds none. `allow_deletes` passes
+`--allow_deletes` to the dry run and the upload; see below for when it is meant.
+
 ## Setup
 
 Run everything with the repository's `.venv`, synced with the `search` and `huggingface`
@@ -34,7 +52,14 @@ PREVIOUS=~/ord/artifacts-previous
 
 2. **Walk ord-data's history** into the index of each reaction's first commit. It
    extends the index at `$ARRIVALS_INDEX` from its head, so after the first walk it
-   reads only the commits since.
+   reads only the commits since. With no local index, start from the published one:
+
+   ```sh
+   cp "$(hf download open-reaction-database/ord-artifacts \
+       indexes/arrivals_index.parquet --repo-type=dataset)" $ARRIVALS_INDEX
+   ```
+
+   Then walk:
 
    ```sh
    git -C $ORD_DATA lfs fetch origin $(git -C $ORD_DATA rev-list --first-parent main)
@@ -108,7 +133,14 @@ PREVIOUS=~/ord/artifacts-previous
 
 7. **Upload,** with the same command minus `--dry_run`, once the user has confirmed: it
    publishes. It needs `hf auth login` or `$HF_TOKEN` with write access, and logs the
-   commit URL.
+   commit URL. Then push the index the build was derived with, so the workflow's next
+   run extends the same walk; an unchanged index makes no commit:
+
+   ```sh
+   hf upload open-reaction-database/ord-artifacts \
+       $ARRIVALS_INDEX indexes/arrivals_index.parquet --repo-type=dataset \
+       --commit-message="Walk ord-data to $(git -C $ORD_DATA rev-parse --short HEAD)"
+   ```
 
 8. **Push the dataset card and license** on the first publish, and whenever
    [`dataset_card.md`](dataset_card.md) or ord-data's `LICENSE` changes. The card is the
