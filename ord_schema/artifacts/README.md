@@ -179,10 +179,17 @@ written under a retired schema still reads.
 
 The walk needs the whole history as committed: it refuses a shallow clone, whose oldest
 commit would read as where every reaction it holds arrived, and a grafts file, and it
-ignores replace refs. It reads only LFS objects already fetched. The Hugging Face mirror
-ord-data's `.lfsconfig` points at holds no object older than October 2024, nor every one
-since, while GitHub's LFS store holds them all, so the first walk on a machine fetches
-from there once:
+ignores replace refs. It reads only LFS objects already fetched, so the first walk on a
+machine fetches every version on the chain:
+
+```bash
+git -C ord-data lfs fetch origin $(git -C ord-data rev-list --first-parent main)
+```
+
+That reads from the Hugging Face mirror ord-data's `.lfsconfig` points at. The mirror
+holds the versions replaced before it began on its `github-history` branch, and its LFS
+endpoint serves them as it does `main`'s. A fetch that reports an object the mirror
+lacks can take it from GitHub's LFS store, which holds every version:
 
 ```bash
 git -C ord-data -c lfs.url=https://github.com/open-reaction-database/ord-data.git/info/lfs \

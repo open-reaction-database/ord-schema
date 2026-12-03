@@ -1,0 +1,255 @@
+# Copyright 2026 Open Reaction Database Project Authors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Derives every artifact from ord-data into an empty tree, compares the build with the
+# one ord-artifacts holds, checks it, and publishes it once a reviewer approves the
+# ord-artifacts environment. These are the steps of the publish-artifacts skill
+# (.claude/skills/publish-artifacts/SKILL.md), run on a fresh runner.
+#
+# The tree starts empty so that every file comes from the code at this commit: a stamp
+# names a file's inputs, not the code that derived it, and a file it reads as current
+# can hold what older code wrote.
+
+name: Derive artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild_index:
+        description: >-
+          Walk ord-data's history from the root rather than extending the published
+          index of first commits
+        type: boolean
+        default: false
+      allow_deletes:
+        description: >-
+          Delete published files the build does not hold, such as a dataset removed
+          from ord-data
+        type: boolean
+        default: false
+
+# A run waits for the one in progress, so two never publish at once.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Naming the shell adds -o pipefail, so a failing command piped into tee fails its
+    # step.
+    shell: bash
+
+env:
+  ORD_ARTIFACTS: open-reaction-database/ord-artifacts
+  # The index sits in ord-artifacts beside the build, outside the directories
+  # upload_artifacts manages, so publishing a build leaves it alone.
+  INDEX_PATH: indexes/arrivals_index.parquet
+  # Holds every version of ord-data's dataset files, for any the Hugging Face mirror
+  # its .lfsconfig names lacks.
+  ORD_DATA_GITHUB_LFS: https://github.com/open-reaction-database/ord-data.git/info/lfs
+  # The runner's temporary disk, which has more room than the workspace's.
+  WORK: /mnt/derive
+  # Laid out as ord-artifacts is: one directory per artifact, and the index.
+  BUILD: /mnt/derive/build
+
+jobs:
+  derive:
+    if: github.repository == 'open-reaction-database/ord-schema'
+    runs-on: ubuntu-latest
+    outputs:
+      ord_data_commit: ${{ steps.ord_data.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          enable-cache: true
+          python-version: '3.11'
+          cache-dependency-glob: "uv.lock"
+      - name: Install ord_schema
+        # The locked RDKit is the one every artifact is stamped with.
+        run: |
+          uv sync --locked --extra search --extra huggingface
+          echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
+      - name: Create the working directory
+        run: |
+          sudo install -d -o "$(id -u)" -g "$(id -g)" "${WORK}"
+          mkdir -p "${BUILD}" "${WORK}/logs"
+          df -h / "${WORK}"
+      - name: Clone ord-data
+        id: ord_data
+        # The whole history: the walk of first commits refuses a shallow clone. Dataset
+        # files come from the Hugging Face mirror that ord-data's .lfsconfig names.
+        run: |
+          GIT_LFS_SKIP_SMUDGE=1 git clone --quiet \
+            https://github.com/open-reaction-database/ord-data.git "${WORK}/ord-data"
+          git -C "${WORK}/ord-data" lfs install --local
+          git -C "${WORK}/ord-data" lfs pull
+          echo "commit=$(git -C "${WORK}/ord-data" rev-parse --short HEAD)" >> "${GITHUB_OUTPUT}"
+      - name: Walk ord-data's history
+        # Extends the published index from its head, reading only the dataset versions
+        # added since, or with rebuild_index walks every version from the root. git-lfs
+        # exits non-zero when the mirror lacks a version, so a second fetch from
+        # GitHub's LFS store takes what the mirror could not serve.
+        env:
+          REBUILD: ${{ inputs.rebuild_index }}
+        run: |
+          index="${BUILD}/${INDEX_PATH}"
+          if [[ "${REBUILD}" == true ]]; then
+            mkdir -p "$(dirname "${index}")"
+            range=HEAD
+            options=(--rebuild)
+          else
+            hf download "${ORD_ARTIFACTS}" "${INDEX_PATH}" --repo-type=dataset \
+              --local-dir="${BUILD}"
+            head="$(python -c 'import sys; from ord_schema.artifacts import history; print(history.read_index(sys.argv[1]).head)' "${index}")"
+            range="${head}..HEAD"
+            options=()
+          fi
+          mapfile -t commits < <(git -C "${WORK}/ord-data" rev-list --first-parent "${range}")
+          if (( ${#commits[@]} )); then
+            if ! git -C "${WORK}/ord-data" lfs fetch origin "${commits[@]}"; then
+              git -C "${WORK}/ord-data" -c lfs.url="${ORD_DATA_GITHUB_LFS}" \
+                lfs fetch origin "${commits[@]}"
+            fi
+          fi
+          python -m ord_schema.artifacts.scripts.index_arrivals \
+            --ord_data="${WORK}/ord-data" --output="${index}" "${options[@]}"
+      - name: Derive
+        run: >
+          python .claude/skills/publish-artifacts/scripts/derive_tree.py
+          --ord_data="${WORK}/ord-data" --root="${BUILD}"
+          --index="${BUILD}/${INDEX_PATH}" --log_dir="${WORK}/logs"
+      - name: Download the published build
+        run: hf download "${ORD_ARTIFACTS}" --repo-type=dataset --local-dir="${WORK}/published"
+      - name: Compare with the published build
+        # The counts go in the run's summary, where the reviewer reads them before
+        # approving the publish.
+        run: |
+          python .claude/skills/publish-artifacts/scripts/compare_builds.py \
+            --old="${WORK}/published" --new="${BUILD}" --output="${WORK}/logs/compare.json" \
+            | tee "${WORK}/compare.txt"
+          {
+            echo '## Changes from the published build'
+            echo '```'
+            cat "${WORK}/compare.txt"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+      - name: Check the build against ord-data
+        run: >
+          python .claude/skills/publish-artifacts/scripts/check_tree.py
+          --root="${BUILD}" --ord_data="${WORK}/ord-data" --index="${BUILD}/${INDEX_PATH}"
+      - name: Dry run
+        # Reports the artifact schema version and RDKit of this build and of the one it
+        # replaces. A different pair switches every reader at once.
+        env:
+          ALLOW_DELETES: ${{ inputs.allow_deletes }}
+          MESSAGE: Derive from ord-data ${{ steps.ord_data.outputs.commit }}
+        run: |
+          options=()
+          if [[ "${ALLOW_DELETES}" == true ]]; then
+            options+=(--allow_deletes)
+          fi
+          python -m ord_schema.scripts.upload_artifacts --root="${BUILD}" --dry_run \
+            --message="${MESSAGE}" "${options[@]}" 2>&1 | tee "${WORK}/dry_run.txt"
+          {
+            echo '## Dry run'
+            echo '```'
+            cat "${WORK}/dry_run.txt"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: build
+          path: ${{ env.BUILD }}
+          if-no-files-found: error
+          retention-days: 7
+          # Parquet is compressed already.
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: logs
+          path: ${{ env.WORK }}/logs
+          retention-days: 30
+      - name: Report disk use
+        if: ${{ !cancelled() }}
+        run: df -h / "${WORK}"
+
+  publish:
+    needs: derive
+    runs-on: ubuntu-latest
+    # The environment's required reviewers hold this job until one approves it, after
+    # reading the derive job's summary, and it accepts runs from main only.
+    environment: ord-artifacts
+    permissions:
+      contents: read
+      # ord-artifacts names this workflow on main as a trusted publisher, so the job
+      # trades its OIDC token for a Hub token that writes to that repository alone and
+      # expires within the hour. Each upload step exchanges a token of its own.
+      id-token: write
+    env:
+      HF_OIDC_RESOURCE: datasets/open-reaction-database/ord-artifacts
+      # The locked huggingface-hub predates the exchange, so a newer CLI performs it.
+      TOKEN_EXCHANGE: huggingface-hub==2.5.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          enable-cache: true
+          python-version: '3.11'
+          cache-dependency-glob: "uv.lock"
+      - name: Install ord_schema
+        # upload_artifacts opens the build with the library and RDKit that derived it.
+        run: |
+          uv sync --locked --extra search --extra huggingface
+          echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
+      - name: Create the working directory
+        run: sudo install -d -o "$(id -u)" -g "$(id -g)" "${WORK}"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: build
+          path: ${{ env.BUILD }}
+      - name: Publish the build
+        env:
+          ALLOW_DELETES: ${{ inputs.allow_deletes }}
+          MESSAGE: Derive from ord-data ${{ needs.derive.outputs.ord_data_commit }}
+        run: |
+          HF_TOKEN="$(uvx --from "${TOKEN_EXCHANGE}" hf auth token)"
+          echo "::add-mask::${HF_TOKEN}"
+          export HF_TOKEN
+          options=()
+          if [[ "${ALLOW_DELETES}" == true ]]; then
+            options+=(--allow_deletes)
+          fi
+          python -m ord_schema.scripts.upload_artifacts --root="${BUILD}" \
+            --message="${MESSAGE}" "${options[@]}"
+      - name: Publish the index of first commits
+        # An unchanged index makes no commit.
+        env:
+          MESSAGE: Walk ord-data to ${{ needs.derive.outputs.ord_data_commit }}
+        run: |
+          HF_TOKEN="$(uvx --from "${TOKEN_EXCHANGE}" hf auth token)"
+          echo "::add-mask::${HF_TOKEN}"
+          export HF_TOKEN
+          hf upload "${ORD_ARTIFACTS}" "${BUILD}/${INDEX_PATH}" "${INDEX_PATH}" \
+            --repo-type=dataset --commit-message="${MESSAGE}"
