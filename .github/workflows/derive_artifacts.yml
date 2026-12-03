@@ -61,7 +61,8 @@ env:
   # Holds every version of ord-data's dataset files, for any the Hugging Face mirror
   # its .lfsconfig names lacks.
   ORD_DATA_GITHUB_LFS: https://github.com/open-reaction-database/ord-data.git/info/lfs
-  # The runner's temporary disk, which has more room than the workspace's.
+  # Outside the workspace, on the temporary disk of runner images that mount one at
+  # /mnt.
   WORK: /mnt/derive
   # Laid out as ord-artifacts is: one directory per artifact, and the index.
   BUILD: /mnt/derive/build
@@ -102,6 +103,16 @@ jobs:
           git -C "${WORK}/ord-data" lfs install --local
           git -C "${WORK}/ord-data" lfs pull
           echo "commit=$(git -C "${WORK}/ord-data" rev-parse --short HEAD)" >> "${GITHUB_OUTPUT}"
+      - name: Download the published build
+        # Runs before the derive, so a failure here costs minutes, not the derive's
+        # hours. Git LFS asks the Hub for files in batches; hf download makes API
+        # requests for each file, more than the Hub allows an anonymous client within
+        # its rate limit.
+        run: |
+          GIT_LFS_SKIP_SMUDGE=1 git clone --quiet --depth=1 \
+            "https://huggingface.co/datasets/${ORD_ARTIFACTS}" "${WORK}/published"
+          git -C "${WORK}/published" lfs install --local
+          git -C "${WORK}/published" lfs pull
       - name: Walk ord-data's history
         # Extends the published index from its head, reading only the dataset versions
         # added since, or with rebuild_index walks every version from the root. git-lfs
@@ -111,13 +122,12 @@ jobs:
           REBUILD: ${{ inputs.rebuild_index }}
         run: |
           index="${BUILD}/${INDEX_PATH}"
+          mkdir -p "$(dirname "${index}")"
           if [[ "${REBUILD}" == true ]]; then
-            mkdir -p "$(dirname "${index}")"
             range=HEAD
             options=(--rebuild)
           else
-            hf download "${ORD_ARTIFACTS}" "${INDEX_PATH}" --repo-type=dataset \
-              --local-dir="${BUILD}"
+            cp "${WORK}/published/${INDEX_PATH}" "${index}"
             head="$(python -c 'import sys; from ord_schema.artifacts import history; print(history.read_index(sys.argv[1]).head)' "${index}")"
             range="${head}..HEAD"
             options=()
@@ -136,8 +146,6 @@ jobs:
           python .claude/skills/publish-artifacts/scripts/derive_tree.py
           --ord_data="${WORK}/ord-data" --root="${BUILD}"
           --index="${BUILD}/${INDEX_PATH}" --log_dir="${WORK}/logs"
-      - name: Download the published build
-        run: hf download "${ORD_ARTIFACTS}" --repo-type=dataset --local-dir="${WORK}/published"
       - name: Compare with the published build
         # The counts go in the run's summary, where the reviewer reads them before
         # approving the publish.
