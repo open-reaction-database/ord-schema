@@ -1165,6 +1165,7 @@ def _stereo_groups(reaction_smiles: str):
         "BrC.(C[C@H](N)O.Cl)>CO>C[C@H](N)OCC |o1:3|",
         # A Kekule ring sorts first as written and after CC... once sanitized.
         "C1=CC=CC=C1.CC[C@H](F)Cl>O>C |o1:8|",
+        "C>O>C1=CC=CC=C1.CC[C@H](F)Cl |o1:10|",
     ],
 )
 def test_reaction_smiles_without_agents_reindexes_enhanced_stereochemistry(value):
@@ -1181,9 +1182,9 @@ def test_reaction_smiles_without_agents_reindexes_enhanced_stereochemistry(value
 
 
 def test_reaction_smiles_without_agents_keeps_a_coordinate_bond_on_its_atoms():
-    # |C:...| numbers atoms and bonds in the same order stereo groups number atoms;
-    # numbered against the unsanitized order it named a bond past the end of the
-    # template, and RDKit could not read the string back.
+    # |C:...| numbers atoms and bonds in the same order stereo groups number atoms.
+    # Numbered against the unsanitized order, it names a bond past the end of the
+    # template, and RDKit cannot read the string back.
     without_agents = message_helpers.reaction_smiles_without_agents(
         "C1=CC=CC=C1.C[31P](C)(C)->[Pd](Cl)Cl>O>C"
     )

@@ -446,7 +446,9 @@ def _reaction_template_key(mol: Chem.Mol) -> str:
     they came from.
 
     Args:
-        mol: A reaction template.
+        mol: A reaction template, already sanitized if the reaction will be before it
+            is written: sanitizing rewrites a Kekule ring as aromatic, which moves
+            where it sorts.
 
     Returns:
         ``Chem.MolToSmiles(mol)``, wrapped in ``(...)`` when it has more than one
@@ -495,8 +497,8 @@ def reaction_smiles_without_agents(reaction_smiles: str) -> str | None:
         # Recorded values are held to the same bar as generated ones; being deposited
         # is not evidence of being well formed.
         _validate_reaction(without_agents)
-        # Sorted only now: the parser leaves templates unsanitized, and sanitizing
-        # rewrites a Kekule ring as aromatic, which changes where its SMILES sorts.
+        # Sorted after sanitizing: the parser leaves templates unsanitized, and
+        # sanitizing rewrites a Kekule ring as aromatic, which moves where it sorts.
         ordered = rdChemReactions.ChemicalReaction()
         for mol in sorted(without_agents.GetReactants(), key=_reaction_template_key):
             ordered.AddReactantTemplate(mol)
