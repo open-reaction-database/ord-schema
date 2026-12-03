@@ -30,7 +30,9 @@ outside the directories `upload_artifacts` manages. Each run extends the publish
 index and publishes it after the build. `rebuild_index` walks from the root instead,
 fetching every version from GitHub's LFS store (step 2); a run needs it, or an index
 pushed by hand, when ord-artifacts holds none. `allow_deletes` passes
-`--allow_deletes` to the dry run and the upload; see below for when it is meant.
+`--allow_deletes` to the dry run and the upload; see
+[When the upload refuses to delete](#when-the-upload-refuses-to-delete) for when it is
+meant.
 
 ## Setup
 

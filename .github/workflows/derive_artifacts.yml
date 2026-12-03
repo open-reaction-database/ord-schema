@@ -17,9 +17,9 @@
 # ord-artifacts environment. These are the steps of the publish-artifacts skill
 # (.claude/skills/publish-artifacts/SKILL.md), run on a fresh runner.
 #
-# The tree starts empty, so every artifact is derived by the code at this commit: a
-# stamp names a file's inputs, not the code that derived it, so a file skipped as
-# current could hold what older code wrote.
+# The tree starts empty so that every file comes from the code at this commit: a stamp
+# names a file's inputs, not the code that derived it, and a file it reads as current
+# can hold what older code wrote.
 
 name: Derive artifacts
 
@@ -39,7 +39,7 @@ on:
         type: boolean
         default: false
 
-# Runs queue rather than overlap, so two never publish at once.
+# A run waits for the one in progress, so two never publish at once.
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -91,9 +91,8 @@ jobs:
           df -h / "${WORK}"
       - name: Clone ord-data
         id: ord_data
-        # The whole history, which the walk of first commits refuses to read without.
-        # Dataset files come from the Hugging Face mirror that ord-data's .lfsconfig
-        # names.
+        # The whole history: the walk of first commits refuses a shallow clone. Dataset
+        # files come from the Hugging Face mirror that ord-data's .lfsconfig names.
         run: |
           GIT_LFS_SKIP_SMUDGE=1 git clone --quiet \
             https://github.com/open-reaction-database/ord-data.git "${WORK}/ord-data"
