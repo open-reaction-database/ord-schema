@@ -292,9 +292,12 @@ class UnitResolver:
                         raise KeyError(f"duplicated unit: {string_unit}")
                     self._resolver[string_unit] = (message, unit)
         # Values must have zero or one decimal point. Whitespace between the
-        # value and the unit is optional.
+        # value and the unit is optional. Units may contain "/" and "^" (flow rates,
+        # "1/cm", "cm^-1"), "⁻" ("cm⁻¹"), and end in "-1" ("cm-1"); any other hyphen
+        # is left to the range syntax.
         self._pattern = re.compile(
-            r"(-?\d+\.?\d*(?:[eE]-?\d+)?)(?:[-±](-?\d+\.?\d*))?\s*([\w\sμ°]+)\.?"
+            r"(-?\d+\.?\d*(?:[eE]-?\d+)?)(?:[-±](-?\d+\.?\d*))?"
+            r"\s*([\w\sμ°/^⁻]+(?:-1)?)\.?"
         )
 
     def resolve(self, string: str, allow_range: bool = False) -> ord_schema.UnitMessage:

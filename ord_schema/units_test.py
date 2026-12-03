@@ -210,7 +210,13 @@ def test_compute_solute_quantity(resolver, volume, concentration, expected):
         (
             "1-2 h",
             reaction_pb2.Time(value=1.5, precision=0.5, units=reaction_pb2.Time.HOUR),
-        )
+        ),
+        (
+            "100-300 cm-1",
+            reaction_pb2.Wavelength(
+                value=200, precision=100, units=reaction_pb2.Wavelength.WAVENUMBER
+            ),
+        ),
     ],
 )
 def test_resolve_allow_range(resolver, string, expected):
@@ -223,6 +229,7 @@ def test_resolve_allow_range(resolver, string, expected):
         ("1.21 GW", "unrecognized units"),
         ("15.0 ML 20.0 L", "string does not contain a value with units"),
         ("15.0. ML", "string does not contain a value with units"),
+        ("1 h-2 h", "string does not contain a value with units"),
         ("5.2 m", "ambiguous"),
     ],
 )
@@ -419,9 +426,8 @@ def _synonyms_for(message_type):
 def test_every_unit_resolves_from_its_spellings(message_type):
     """Every unit in the schema has at least one usable spelling that maps back to it.
 
-    Checked through ``resolve_unit`` rather than ``resolve``: a few spellings ("ul/s",
-    "cm^-1") carry characters the value-plus-unit pattern does not accept, so they are
-    reachable only when the unit is supplied on its own.
+    Checked through ``resolve_unit`` and through ``resolve`` with a value, so a
+    spelling with characters such as "/" or "^" is readable both ways.
     """
     synonyms = _synonyms_for(message_type)
     resolver = units.UnitResolver(unit_synonyms=synonyms)
@@ -433,6 +439,9 @@ def test_every_unit_resolves_from_its_spellings(message_type):
         assert usable, f"{message_type.__name__}.{name} has no usable spelling"
         for spelling in usable:
             assert resolver.resolve_unit(spelling) == (message_type, value)
+            assert resolver.resolve(f"2 {spelling}") == message_type(
+                value=2, units=value
+            )
 
 
 @pytest.mark.parametrize(
