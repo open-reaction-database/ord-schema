@@ -58,6 +58,9 @@ env:
   # The index sits in ord-artifacts beside the build, outside the directories
   # upload_artifacts manages, so publishing a build leaves it alone.
   INDEX_PATH: indexes/arrivals_index.parquet
+  # Holds every version of ord-data's dataset files; the Hugging Face mirror its
+  # .lfsconfig names does not.
+  ORD_DATA_GITHUB_LFS: https://github.com/open-reaction-database/ord-data.git/info/lfs
   # The runner's temporary disk, which has more room than the workspace's.
   WORK: /mnt/derive
   # Laid out as ord-artifacts is: one directory per artifact, and the index.
@@ -101,8 +104,9 @@ jobs:
           echo "commit=$(git -C "${WORK}/ord-data" rev-parse --short HEAD)" >> "${GITHUB_OUTPUT}"
       - name: Extend the index of first commits
         if: ${{ !inputs.rebuild_index }}
-        # The walk reads only the dataset versions added since the index's head, which
-        # the mirror holds.
+        # The walk reads only the dataset versions added since the index's head. The
+        # mirror lacks some of them, and git-lfs exits non-zero when it does, so a
+        # second fetch from GitHub's LFS store takes what the mirror could not serve.
         run: |
           hf download "${ORD_ARTIFACTS}" "${INDEX_PATH}" --repo-type=dataset \
             --local-dir="${BUILD}"
@@ -110,7 +114,10 @@ jobs:
           head="$(python -c 'import sys; from ord_schema.artifacts import history; print(history.read_index(sys.argv[1]).head)' "${index}")"
           mapfile -t commits < <(git -C "${WORK}/ord-data" rev-list --first-parent "${head}..HEAD")
           if (( ${#commits[@]} )); then
-            git -C "${WORK}/ord-data" lfs fetch origin "${commits[@]}"
+            if ! git -C "${WORK}/ord-data" lfs fetch origin "${commits[@]}"; then
+              git -C "${WORK}/ord-data" -c lfs.url="${ORD_DATA_GITHUB_LFS}" \
+                lfs fetch origin "${commits[@]}"
+            fi
           fi
           python -m ord_schema.artifacts.scripts.index_arrivals \
             --ord_data="${WORK}/ord-data" --output="${index}"
@@ -122,8 +129,7 @@ jobs:
           index="${BUILD}/${INDEX_PATH}"
           mkdir -p "$(dirname "${index}")"
           mapfile -t commits < <(git -C "${WORK}/ord-data" rev-list --first-parent HEAD)
-          git -C "${WORK}/ord-data" \
-            -c lfs.url=https://github.com/open-reaction-database/ord-data.git/info/lfs \
+          git -C "${WORK}/ord-data" -c lfs.url="${ORD_DATA_GITHUB_LFS}" \
             lfs fetch origin "${commits[@]}"
           python -m ord_schema.artifacts.scripts.index_arrivals \
             --ord_data="${WORK}/ord-data" --output="${index}" --rebuild
