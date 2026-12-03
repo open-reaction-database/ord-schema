@@ -642,6 +642,27 @@ def test_reaction_identifier_surrounding_whitespace():
     assert any("whitespace" in warning for warning in output.warnings)
 
 
+@pytest.mark.parametrize(
+    ("message_type", "identifier_type", "expected_warning"),
+    [
+        (reaction_pb2.CompoundIdentifier, "INCHI", True),
+        (reaction_pb2.ReactionIdentifier, "RINCHI", True),
+        (reaction_pb2.CompoundIdentifier, "MOLBLOCK", False),
+        (reaction_pb2.CompoundIdentifier, "XYZ", False),
+        (reaction_pb2.ReactionIdentifier, "RDFILE", False),
+    ],
+)
+def test_whitespace_exemption_is_per_identifier_message(
+    message_type, identifier_type, expected_warning
+):
+    # INCHI and RDFILE share an enum value, as do RINCHI and MOLBLOCK; only the
+    # block formats are exempt.
+    message = message_type(type=identifier_type, value="value\n")
+    output = _run_validation(message, raise_on_error=False)
+    warned = any("whitespace" in warning for warning in output.warnings)
+    assert warned is expected_warning
+
+
 def test_data_bad_url():
     message = reaction_pb2.Data(url="not a url")
     output = _run_validation(message)
