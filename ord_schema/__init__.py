@@ -28,6 +28,7 @@ TypeDetailsMessage = (
     reaction_pb2.Analysis
     | reaction_pb2.CompoundIdentifier
     | reaction_pb2.CompoundPreparation
+    | reaction_pb2.CompoundRelation
     | reaction_pb2.ElectrochemistryConditions
     | reaction_pb2.ElectrochemistryConditions.ElectrochemistryCell
     | reaction_pb2.FlowConditions
