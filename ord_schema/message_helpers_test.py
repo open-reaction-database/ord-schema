@@ -1110,6 +1110,16 @@ class TestSuggestColumnNames:
             "reactant_2.identifiers[0].value",
             "solvent.identifiers[0].value",
         ]
+        # Looking up the solvent leaves the reaction without one unchanged.
+        assert "solvent" not in reactions[2].inputs
+
+    def test_no_candidates(self):
+        def reactions():
+            raise AssertionError("reactions were read")
+            yield
+
+        df = pd.DataFrame({"reaction_id": ["a"]})
+        assert not message_helpers.suggest_column_names(df, reactions())
 
     def test_numbering_follows_input_keys(self, reactions):
         df = message_helpers.messages_to_dataframe(

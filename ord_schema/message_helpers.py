@@ -1522,10 +1522,9 @@ def suggest_column_names(
     """Suggests names for the input component columns of a dataset's Reactions.
 
     Meant for a DataFrame of one dataset's Reactions with its constant columns
-    dropped. When an input has one component among the columns, its input key and
-    component index add nothing to the component's reaction role, so its columns
-    are named for the role instead:
-    ``inputs["Aryl Halide"].components[0].identifiers[0].value`` becomes
+    dropped. When an input has one component among the columns, its columns are
+    named for the component's reaction role, without the input key and component
+    index: ``inputs["Aryl Halide"].components[0].identifiers[0].value`` becomes
     ``reactant.identifiers[0].value``. Components that share a role are numbered
     in order of input key, as ``reactant_1`` and ``reactant_2``.
 
@@ -1565,6 +1564,8 @@ def suggest_column_names(
         if len(indices) == 1
         for index in indices
     )
+    if not candidates:
+        return {}
     roles = _constant_roles(reactions, candidates)
     role_counts = collections.Counter(roles.values())
     role_numbers: collections.Counter[str] = collections.Counter()
