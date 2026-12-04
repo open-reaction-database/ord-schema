@@ -519,7 +519,7 @@ class VesselPreparation(_message.Message):
     def __init__(self, type: _Optional[_Union[VesselPreparation.VesselPreparationType, str]] = ..., details: _Optional[str] = ...) -> None: ...
 
 class ReactionSetup(_message.Message):
-    __slots__ = ["vessel", "is_automated", "automation_platform", "automation_code", "environment"]
+    __slots__ = ["vessel", "is_automated", "automation_platform", "automation_code", "environment", "features"]
     class AutomationCodeEntry(_message.Message):
         __slots__ = ["key", "value"]
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -548,20 +548,36 @@ class ReactionSetup(_message.Message):
         type: ReactionSetup.ReactionEnvironment.ReactionEnvironmentType
         details: str
         def __init__(self, type: _Optional[_Union[ReactionSetup.ReactionEnvironment.ReactionEnvironmentType, str]] = ..., details: _Optional[str] = ...) -> None: ...
+    class FeaturesEntry(_message.Message):
+        __slots__ = ["key", "value"]
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: Data
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[_Union[Data, _Mapping]] = ...) -> None: ...
     VESSEL_FIELD_NUMBER: _ClassVar[int]
     IS_AUTOMATED_FIELD_NUMBER: _ClassVar[int]
     AUTOMATION_PLATFORM_FIELD_NUMBER: _ClassVar[int]
     AUTOMATION_CODE_FIELD_NUMBER: _ClassVar[int]
     ENVIRONMENT_FIELD_NUMBER: _ClassVar[int]
+    FEATURES_FIELD_NUMBER: _ClassVar[int]
     vessel: Vessel
     is_automated: bool
     automation_platform: str
     automation_code: _containers.MessageMap[str, Data]
     environment: ReactionSetup.ReactionEnvironment
-    def __init__(self, vessel: _Optional[_Union[Vessel, _Mapping]] = ..., is_automated: bool = ..., automation_platform: _Optional[str] = ..., automation_code: _Optional[_Mapping[str, Data]] = ..., environment: _Optional[_Union[ReactionSetup.ReactionEnvironment, _Mapping]] = ...) -> None: ...
+    features: _containers.MessageMap[str, Data]
+    def __init__(self, vessel: _Optional[_Union[Vessel, _Mapping]] = ..., is_automated: bool = ..., automation_platform: _Optional[str] = ..., automation_code: _Optional[_Mapping[str, Data]] = ..., environment: _Optional[_Union[ReactionSetup.ReactionEnvironment, _Mapping]] = ..., features: _Optional[_Mapping[str, Data]] = ...) -> None: ...
 
 class ReactionConditions(_message.Message):
-    __slots__ = ["temperature", "pressure", "stirring", "illumination", "electrochemistry", "flow", "reflux", "ph", "conditions_are_dynamic", "details"]
+    __slots__ = ["temperature", "pressure", "stirring", "illumination", "electrochemistry", "flow", "reflux", "ph", "conditions_are_dynamic", "details", "features"]
+    class FeaturesEntry(_message.Message):
+        __slots__ = ["key", "value"]
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: Data
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[_Union[Data, _Mapping]] = ...) -> None: ...
     TEMPERATURE_FIELD_NUMBER: _ClassVar[int]
     PRESSURE_FIELD_NUMBER: _ClassVar[int]
     STIRRING_FIELD_NUMBER: _ClassVar[int]
@@ -572,6 +588,7 @@ class ReactionConditions(_message.Message):
     PH_FIELD_NUMBER: _ClassVar[int]
     CONDITIONS_ARE_DYNAMIC_FIELD_NUMBER: _ClassVar[int]
     DETAILS_FIELD_NUMBER: _ClassVar[int]
+    FEATURES_FIELD_NUMBER: _ClassVar[int]
     temperature: TemperatureConditions
     pressure: PressureConditions
     stirring: StirringConditions
@@ -582,7 +599,8 @@ class ReactionConditions(_message.Message):
     ph: float
     conditions_are_dynamic: bool
     details: str
-    def __init__(self, temperature: _Optional[_Union[TemperatureConditions, _Mapping]] = ..., pressure: _Optional[_Union[PressureConditions, _Mapping]] = ..., stirring: _Optional[_Union[StirringConditions, _Mapping]] = ..., illumination: _Optional[_Union[IlluminationConditions, _Mapping]] = ..., electrochemistry: _Optional[_Union[ElectrochemistryConditions, _Mapping]] = ..., flow: _Optional[_Union[FlowConditions, _Mapping]] = ..., reflux: bool = ..., ph: _Optional[float] = ..., conditions_are_dynamic: bool = ..., details: _Optional[str] = ...) -> None: ...
+    features: _containers.MessageMap[str, Data]
+    def __init__(self, temperature: _Optional[_Union[TemperatureConditions, _Mapping]] = ..., pressure: _Optional[_Union[PressureConditions, _Mapping]] = ..., stirring: _Optional[_Union[StirringConditions, _Mapping]] = ..., illumination: _Optional[_Union[IlluminationConditions, _Mapping]] = ..., electrochemistry: _Optional[_Union[ElectrochemistryConditions, _Mapping]] = ..., flow: _Optional[_Union[FlowConditions, _Mapping]] = ..., reflux: bool = ..., ph: _Optional[float] = ..., conditions_are_dynamic: bool = ..., details: _Optional[str] = ..., features: _Optional[_Mapping[str, Data]] = ...) -> None: ...
 
 class TemperatureConditions(_message.Message):
     __slots__ = ["control", "setpoint", "measurements"]
@@ -970,7 +988,7 @@ class ReactionObservation(_message.Message):
     def __init__(self, time: _Optional[_Union[Time, _Mapping]] = ..., comment: _Optional[str] = ..., image: _Optional[_Union[Data, _Mapping]] = ...) -> None: ...
 
 class ReactionWorkup(_message.Message):
-    __slots__ = ["type", "details", "duration", "input", "amount", "temperature", "keep_phase", "stirring", "target_ph", "is_automated"]
+    __slots__ = ["type", "details", "duration", "input", "amount", "temperature", "keep_phase", "stirring", "target_ph", "is_automated", "features"]
     class ReactionWorkupType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
         __slots__ = []
         UNSPECIFIED: _ClassVar[ReactionWorkup.ReactionWorkupType]
@@ -1011,6 +1029,13 @@ class ReactionWorkup(_message.Message):
     PH_ADJUST: ReactionWorkup.ReactionWorkupType
     DISSOLUTION: ReactionWorkup.ReactionWorkupType
     DISTILLATION: ReactionWorkup.ReactionWorkupType
+    class FeaturesEntry(_message.Message):
+        __slots__ = ["key", "value"]
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: Data
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[_Union[Data, _Mapping]] = ...) -> None: ...
     TYPE_FIELD_NUMBER: _ClassVar[int]
     DETAILS_FIELD_NUMBER: _ClassVar[int]
     DURATION_FIELD_NUMBER: _ClassVar[int]
@@ -1021,6 +1046,7 @@ class ReactionWorkup(_message.Message):
     STIRRING_FIELD_NUMBER: _ClassVar[int]
     TARGET_PH_FIELD_NUMBER: _ClassVar[int]
     IS_AUTOMATED_FIELD_NUMBER: _ClassVar[int]
+    FEATURES_FIELD_NUMBER: _ClassVar[int]
     type: ReactionWorkup.ReactionWorkupType
     details: str
     duration: Time
@@ -1031,10 +1057,11 @@ class ReactionWorkup(_message.Message):
     stirring: StirringConditions
     target_ph: float
     is_automated: bool
-    def __init__(self, type: _Optional[_Union[ReactionWorkup.ReactionWorkupType, str]] = ..., details: _Optional[str] = ..., duration: _Optional[_Union[Time, _Mapping]] = ..., input: _Optional[_Union[ReactionInput, _Mapping]] = ..., amount: _Optional[_Union[Amount, _Mapping]] = ..., temperature: _Optional[_Union[TemperatureConditions, _Mapping]] = ..., keep_phase: _Optional[str] = ..., stirring: _Optional[_Union[StirringConditions, _Mapping]] = ..., target_ph: _Optional[float] = ..., is_automated: bool = ...) -> None: ...
+    features: _containers.MessageMap[str, Data]
+    def __init__(self, type: _Optional[_Union[ReactionWorkup.ReactionWorkupType, str]] = ..., details: _Optional[str] = ..., duration: _Optional[_Union[Time, _Mapping]] = ..., input: _Optional[_Union[ReactionInput, _Mapping]] = ..., amount: _Optional[_Union[Amount, _Mapping]] = ..., temperature: _Optional[_Union[TemperatureConditions, _Mapping]] = ..., keep_phase: _Optional[str] = ..., stirring: _Optional[_Union[StirringConditions, _Mapping]] = ..., target_ph: _Optional[float] = ..., is_automated: bool = ..., features: _Optional[_Mapping[str, Data]] = ...) -> None: ...
 
 class ReactionOutcome(_message.Message):
-    __slots__ = ["reaction_time", "conversion", "products", "analyses"]
+    __slots__ = ["reaction_time", "conversion", "products", "analyses", "features"]
     class AnalysesEntry(_message.Message):
         __slots__ = ["key", "value"]
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -1042,15 +1069,24 @@ class ReactionOutcome(_message.Message):
         key: str
         value: Analysis
         def __init__(self, key: _Optional[str] = ..., value: _Optional[_Union[Analysis, _Mapping]] = ...) -> None: ...
+    class FeaturesEntry(_message.Message):
+        __slots__ = ["key", "value"]
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: Data
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[_Union[Data, _Mapping]] = ...) -> None: ...
     REACTION_TIME_FIELD_NUMBER: _ClassVar[int]
     CONVERSION_FIELD_NUMBER: _ClassVar[int]
     PRODUCTS_FIELD_NUMBER: _ClassVar[int]
     ANALYSES_FIELD_NUMBER: _ClassVar[int]
+    FEATURES_FIELD_NUMBER: _ClassVar[int]
     reaction_time: Time
     conversion: Percentage
     products: _containers.RepeatedCompositeFieldContainer[ProductCompound]
     analyses: _containers.MessageMap[str, Analysis]
-    def __init__(self, reaction_time: _Optional[_Union[Time, _Mapping]] = ..., conversion: _Optional[_Union[Percentage, _Mapping]] = ..., products: _Optional[_Iterable[_Union[ProductCompound, _Mapping]]] = ..., analyses: _Optional[_Mapping[str, Analysis]] = ...) -> None: ...
+    features: _containers.MessageMap[str, Data]
+    def __init__(self, reaction_time: _Optional[_Union[Time, _Mapping]] = ..., conversion: _Optional[_Union[Percentage, _Mapping]] = ..., products: _Optional[_Iterable[_Union[ProductCompound, _Mapping]]] = ..., analyses: _Optional[_Mapping[str, Analysis]] = ..., features: _Optional[_Mapping[str, Data]] = ...) -> None: ...
 
 class ProductCompound(_message.Message):
     __slots__ = ["identifiers", "is_desired_product", "measurements", "isolated_color", "texture", "features", "reaction_role"]

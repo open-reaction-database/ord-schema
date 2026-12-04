@@ -1110,6 +1110,28 @@ def test_data():
     assert len(output.warnings) == 0
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        reaction_pb2.ReactionSetup(),
+        reaction_pb2.ReactionConditions(),
+        reaction_pb2.ReactionWorkup(type="CUSTOM", details="recorded"),
+        reaction_pb2.ReactionOutcome(),
+    ],
+)
+def test_features_are_validated_as_data(message):
+    name = type(message).DESCRIPTOR.name
+    message.features["recorded"].string_value = "recorded"
+    assert _run_validation(message, raise_on_error=False).errors == []
+    message.features["empty"].CopyFrom(reaction_pb2.Data())
+    message.features["bytes"].bytes_value = b"recorded"
+    output = _run_validation(message, raise_on_error=False)
+    assert sorted(output.errors) == [
+        f'{name}.features["bytes"]: Data format is required for bytes_data',
+        f'{name}.features["empty"]: Data requires one of {{value, bytes_value, url}}',
+    ]
+
+
 def test_dataset_missing_name():
     message = dataset_pb2.Dataset()
     options = validations.ValidationOptions(validate_ids=True)
