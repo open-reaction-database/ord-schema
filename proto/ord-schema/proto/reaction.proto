@@ -539,8 +539,8 @@ message ReactionSetup {
   // Specify reaction environment.
   ReactionEnvironment environment = 5;
   // Setups can accommodate any number of features: supplementary data that no
-  // other field holds. These may include plate maps, reactor or instrument
-  // settings, and photographs of the apparatus.
+  // other field holds. These may include reactor or instrument settings,
+  // configuration files, and photographs of the apparatus.
   map<string, Data> features = 6;
 }
 

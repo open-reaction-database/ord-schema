@@ -104,7 +104,8 @@ Setup
 
 The ``ReactionSetup`` message defines information about the reaction vessel,
 including materials, attachments, and preparations. Its ``features`` map holds
-supplementary data that no other field covers, such as a plate map.
+supplementary data that no other field covers, such as a photograph of the
+apparatus.
 
 .. image:: images/setup.png
    :scale: 70
