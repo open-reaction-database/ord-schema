@@ -42,7 +42,7 @@ uv run python -m ord_schema.scripts.convert_surf_to_ord \
 | `--person-name TEXT` | *(none)* | `record_created.person.name` on those rows. Distinct from `--name` |
 | `--orcid TEXT` | *(none)* | `record_created.person.orcid` on those rows |
 | `--email ADDRESS` | *(none)* | `record_created.person.email` on those rows; ORD requires an email |
-| `--created-date TEXT` | *(none)* | `record_created.time` on every row; SURF has no record creation time |
+| `--created-date TEXT` | *(none)* | `record_created.time` on every row, as a date or as a time with its UTC offset; SURF has no record creation time |
 | `--yields-as-fractions` | off | Read yields as fractions of 1 and multiply them by 100 |
 | `--no-validate` | off | Write the dataset without ORD validation |
 

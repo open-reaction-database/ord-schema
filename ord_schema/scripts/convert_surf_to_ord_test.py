@@ -92,7 +92,22 @@ def test_cli_validation_failure_names_the_flags(tmp_path, caplog):
     assert "Pass --created-date" in caplog.text
     assert "Pass --description" in caplog.text
     assert "Pass --email" in caplog.text
+    assert "UTC offset" not in caplog.text
     assert not (tmp_path / "out.pbtxt").exists()
+
+
+def test_cli_recent_created_time_needs_an_offset(tmp_path, caplog):
+    flags = [*DEPOSITOR_FLAGS[:-1], "2026-12-01T09:00:00"]
+    with caplog.at_level(logging.ERROR), pytest.raises(SystemExit, match=r"^1$"):
+        _run(
+            "--input",
+            str(SURF_DATA / "minisci_lit.txt"),
+            "--output",
+            str(tmp_path / "out.pbtxt"),
+            *flags,
+        )
+    assert "Give --created-date a UTC offset" in caplog.text
+    assert "Pass --created-date" not in caplog.text
 
 
 def test_cli_no_validate_writes_anyway(tmp_path):
@@ -204,7 +219,7 @@ def test_import_agrees_with_the_udm_converter(stem):
         assert reaction.outcomes[0].reaction_time == expected.outcomes[0].reaction_time
         assert reaction.notes == expected.notes
         assert reaction.provenance.doi == expected.provenance.doi
-        # The minisci export predates ATMOSPHERE in surf2udm.py, so it has none.
+        # Some of SURF's UDM exports, such as minisci_lit.xml, have no ATMOSPHERE.
         atmosphere = expected.conditions.pressure.atmosphere
         if atmosphere.type:
             assert reaction.conditions.pressure.atmosphere == atmosphere

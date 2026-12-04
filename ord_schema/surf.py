@@ -1482,9 +1482,12 @@ def _columns(rows: list[dict[str, str]]) -> list[str]:
 
 
 def _component_sort_key(column: str) -> tuple[bool, str, int, str]:
-    """Orders component columns as SURF does: inputs, then products, by index."""
+    """Orders component columns as the reference export does, with numeric indices.
+
+    Inputs come before products; within each, columns sort by prefix, index, and field.
+    """
     match = _COMPONENT_COLUMN.fullmatch(column)
-    assert match is not None  # Type hint.
+    assert match is not None  # Callers pass only component columns.
     prefix, index, field = match.groups()
     return (prefix == "product", prefix, int(index), field)
 

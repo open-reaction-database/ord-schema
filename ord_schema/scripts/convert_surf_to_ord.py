@@ -112,7 +112,8 @@ def _validation_hints(error_text: str) -> str:
         hints.append("Pass --created-date; SURF has no record creation time.")
     if "must carry a utc offset" in text:
         hints.append(
-            "Give --created-date a UTC offset, e.g. 2026-12-04T00:00:00+00:00."
+            "Give --created-date a UTC offset, as in 2026-12-01T09:00:00+00:00, or "
+            "pass a date alone."
         )
     if "person must have at least one of `username`, `name`, or `orcid`" in text:
         hints.append("Pass --person-name, --username, or --orcid.")
