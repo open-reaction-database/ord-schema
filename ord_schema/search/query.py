@@ -94,6 +94,10 @@ TABLE = "reactions"
 # reading it or not.
 HISTORY_TABLE = "arrivals"
 
+# How a compiled query reads HISTORY_TABLE: in place of TABLE, joined to it, or through
+# a semi-join on reaction_id from a filter.
+HistoryRoute = Literal["alone", "joined", "semi-joined"]
+
 # The per-row column mapping a dataset-local structure_id into the corpus-wide ID
 # space a bitmap parameter is indexed by. Supplied by the executor's relation and
 # absent from the SCHEMA resolve() defaults to, so a model-supplied path does not reach
@@ -393,12 +397,17 @@ class Compiled:
     typed: a day compared against a date or timestamp column is a ``date`` rather than
     its spelling, and a quoted number or boolean compared against a column holding one
     is that number or boolean. No literal reaches ``sql`` as text.
+
+    ``history_route`` is how ``sql`` reads the arrivals, recorded where the compiler
+    routes ``first_commit``, or None where it reads none. A caller asks it rather than
+    searching ``sql``, where a measure aliased like the relation spells its name too.
     """
 
     sql: str
     structures: tuple[StructureParameter, ...] = ()
     limit: int | None = None
     literals: dict[str, BoundValue] = dataclasses.field(default_factory=dict)
+    history_route: HistoryRoute | None = None
 
 
 @dataclasses.dataclass
@@ -408,10 +417,13 @@ class _Parameters:
     Attributes:
         structures: Structure predicates the caller evaluates and binds as bitmaps.
         literals: Literal values, by the parameter name each binds under.
+        semi_joins_history: Whether a clause reads the arrivals through a semi-join,
+            which only the clause compiling it knows.
     """
 
     structures: list[StructureParameter] = dataclasses.field(default_factory=list)
     literals: dict[str, BoundValue] = dataclasses.field(default_factory=dict)
+    semi_joins_history: bool = False
 
     def bind(self, value: BoundValue) -> str:
         """Records a literal, and returns the parameter name it binds under."""
@@ -421,13 +433,16 @@ class _Parameters:
 
     def copy(self) -> "_Parameters":
         """Returns an independent copy, for a compilation that may be dropped."""
-        return _Parameters(list(self.structures), dict(self.literals))
+        return _Parameters(
+            list(self.structures), dict(self.literals), self.semi_joins_history
+        )
 
     def adopt(self, other: "_Parameters") -> None:
         """Takes on what ``other`` collected, in place of what this one held."""
         self.structures[:] = other.structures
         self.literals.clear()
         self.literals.update(other.literals)
+        self.semi_joins_history = other.semi_joins_history
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1795,6 +1810,7 @@ def _history_clause(
     joined = " AND ".join(conditions)
     if routing.history_on_row:
         return f"({joined})"
+    parameters.semi_joins_history = True
     # S608: both relation names are held to identifiers, and every condition is an
     # expression resolved against the schema with its values bound as parameters.
     return (
@@ -2360,7 +2376,8 @@ def compile_query(
 
     Returns:
         The SQL, the structure predicates the caller evaluates and binds as bitmaps,
-        and the literal values the caller binds as they are.
+        the literal values the caller binds as they are, and how the SQL reads
+        ``history``.
 
     Raises:
         QueryError: If ``table`` is not an identifier, or if any path, operator, or
@@ -2527,9 +2544,19 @@ def compile_query(
         limit = min(query.limit, max_rows)
     if limit is not None:
         sql += f" LIMIT {limit}"
+    history_route: HistoryRoute | None
+    if alone:
+        history_route = "alone"
+    elif joined:
+        history_route = "joined"
+    elif parameters.semi_joins_history:
+        history_route = "semi-joined"
+    else:
+        history_route = None
     return Compiled(
         sql,
         tuple(parameters.structures),
         limit,
         dict(parameters.literals),
+        history_route,
     )

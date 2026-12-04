@@ -3103,6 +3103,107 @@ class TestFirstCommitsAlone:
         )
 
 
+class TestHistoryRoute:
+    @pytest.mark.parametrize(
+        ("payload", "route"),
+        [
+            ({"where": _HOT}, None),
+            (
+                {
+                    "aggregate": {
+                        "measures": [{"fn": "count", "name": "first_commit"}]
+                    },
+                    "order_by": [{"key": "first_commit"}],
+                },
+                None,
+            ),
+            ({"where": {"op": "and", "clauses": _YEAR}}, "alone"),
+            (
+                {
+                    "aggregate": {
+                        "group_by": ["first_commit.dataset_id"],
+                        "measures": [_COUNT_REACTIONS],
+                    }
+                },
+                "alone",
+            ),
+            (
+                {"where": _HOT, "order_by": [{"key": "first_commit.timestamp"}]},
+                "joined",
+            ),
+            (
+                {
+                    "where": {"op": "and", "clauses": [_HOT, *_YEAR]},
+                    "aggregate": {
+                        "group_by": ["first_commit.dataset_id"],
+                        "measures": [{"fn": "count", "name": "reactions"}],
+                    },
+                },
+                "joined",
+            ),
+            ({"where": {"op": "and", "clauses": [_HOT, *_YEAR]}}, "semi-joined"),
+            (
+                {
+                    "where": {
+                        "op": "or",
+                        "clauses": [_HOT, {"op": "not", "clause": _YEAR[0]}],
+                    }
+                },
+                "semi-joined",
+            ),
+            (
+                {
+                    "where": {
+                        "op": "and",
+                        "clauses": [
+                            _HOT,
+                            {"op": "not_null", "path": "first_commit.sha"},
+                        ],
+                    }
+                },
+                "semi-joined",
+            ),
+        ],
+        ids=[
+            "unnamed",
+            "measure_name",
+            "alone_filter",
+            "alone_group_by",
+            "joined_order_by",
+            "joined_group_by",
+            "semi_joined_and",
+            "semi_joined_or_not",
+            "semi_joined_null_check",
+        ],
+    )
+    def test_records_how_the_sql_reads_the_arrivals(self, payload, route):
+        assert _compile(payload).history_route == route
+
+    def test_a_measure_named_like_the_relation_reads_none(self):
+        # The alias spells the relation's name in the SQL without reading it.
+        compiled = _compile(
+            {"aggregate": {"measures": [{"fn": "count", "name": "arrivals"}]}}
+        )
+        assert f'"{query.HISTORY_TABLE}"' in compiled.sql
+        assert compiled.history_route is None
+
+    def test_a_filter_over_a_relation_of_elements_is_semi_joined(self):
+        compiled = _compile(
+            {
+                "where": _YEAR[0],
+                "aggregate": {
+                    "over": "inputs.components",
+                    "measures": [_COUNT_REACTIONS],
+                },
+            },
+            pivot=lambda path: f"pivot_{path.replace('.', '_')}",
+        )
+        assert compiled.history_route == "semi-joined"
+
+    def test_reads_none_where_the_corpus_holds_none(self):
+        assert _compile({"where": _HOT}, history=None).history_route is None
+
+
 _PIVOT = {"pivot": lambda path: f"pivot_{path.replace('.', '_')}"}
 _PYRIDINE = {"op": "substructure", "path": "smiles", "smarts": "c1ccncc1"}
 _REACTANT = {"op": "eq", "path": "reaction_role", "value": {"literal": "REACTANT"}}
