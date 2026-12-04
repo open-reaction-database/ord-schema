@@ -163,8 +163,8 @@ _FORBIDDEN_UNITS = {
 
 # Typeset text, and text extracted from PDFs, often has a minus sign (U+2212), an en
 # dash (U+2013), or an em dash (U+2014) where a hyphen is meant. The resolver's pattern
-# matches none of them, so reading each as a hyphen changes the reading of no string
-# that already resolves.
+# matches none of them, so reading each as a hyphen only admits strings the pattern
+# would otherwise reject.
 _HYPHEN_TRANSLATION = str.maketrans(dict.fromkeys("\u2212\u2013\u2014", "-"))
 
 # Temperature conversions to and from Celsius, used as an intermediate when

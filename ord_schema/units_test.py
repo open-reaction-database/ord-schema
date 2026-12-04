@@ -251,9 +251,10 @@ def test_resolve_allow_range(resolver, string, expected):
     assert resolver.resolve(string, allow_range=True) == expected
 
 
-# Text extracted from PDFs sets a hyphen as a minus sign, an en dash, or an em dash.
-# Each must read exactly as a hyphen would in every position a hyphen can take: a
-# negative sign, a range separator, an exponent's sign, and the "-1" of "cm-1".
+# Text extracted from PDFs often has a minus sign, an en dash, or an em dash where a
+# hyphen is meant. Each must read exactly as a hyphen would in every position a
+# hyphen can take: a negative sign, a range separator, an exponent's sign, and the
+# "-1" of "cm-1".
 @pytest.mark.parametrize(
     "dash",
     [
