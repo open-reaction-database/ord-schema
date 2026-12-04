@@ -461,7 +461,7 @@ Reaction
   unless each input has a distinct ``addition_order``, recording that each was added
   neat in turn.
 * A single input holding more than one ``REACTANT``, ``REAGENT``, or ``CATALYST``
-  draws a suggestion to record each separate addition as its own input. It is
+  draws a suggestion to record separate additions as separate inputs; one input is
   acceptable when the order of addition is unknown.
 
 ReactionAnalysis

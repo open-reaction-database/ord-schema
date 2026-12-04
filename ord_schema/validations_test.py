@@ -915,7 +915,7 @@ _COMBINED_ACTIVE_COMPONENTS = (
 
 
 def _reaction_input(*roles: str, addition_order: int = 0, crude: bool = False):
-    """Builds a ReactionInput holding one alkane component per reaction role."""
+    """Builds a ReactionInput of one alkane per role, and a crude component if crude."""
     reaction_input = reaction_pb2.ReactionInput(addition_order=addition_order)
     for index, role in enumerate(roles, start=1):
         reaction_input.components.add(
@@ -932,7 +932,7 @@ def _reaction_input(*roles: str, addition_order: int = 0, crude: bool = False):
 
 
 def _reaction_with_inputs(*inputs, workup_inputs=()) -> reaction_pb2.Reaction:
-    """Builds a Reaction around its inputs that otherwise validates cleanly."""
+    """Builds an otherwise clean Reaction; each workup input is an ADDITION workup."""
     message = reaction_pb2.Reaction(
         provenance={
             "doi": "10.1126/science.aap9112",
@@ -998,6 +998,7 @@ def test_inputs_holding_a_single_component_each_warn(inputs):
         ),
         # A crude component is a mixture, not a single compound.
         ((_reaction_input(crude=True), _reaction_input("REAGENT")), ()),
+        ((_reaction_input("SOLVENT", crude=True), _reaction_input("REAGENT")), ()),
         # Workup additions are not reaction inputs.
         (
             (_reaction_input("REACTANT", "SOLVENT"),),
