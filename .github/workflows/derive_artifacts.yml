@@ -253,8 +253,8 @@ jobs:
             --message="${MESSAGE}" "${options[@]}"
       - name: Publish the index of first commits
         # upload_file, not hf upload: the CLI first asks the Hub to create the repository,
-        # which the trusted publisher's token may not do. An unchanged index makes no
-        # commit.
+        # and the Hub refuses that request from the trusted publisher's token. An
+        # unchanged index makes no commit.
         env:
           MESSAGE: Walk ord-data to ${{ needs.derive.outputs.ord_data_commit }}
         run: |
