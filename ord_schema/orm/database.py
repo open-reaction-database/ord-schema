@@ -189,7 +189,8 @@ def update_derived_data(
         dataset_id: Dataset to derive.
         session: SQLAlchemy session.
         rdkit_cartridge: Whether to populate RDKit cartridge tables and links.
-        rederive: Whether to delete existing derived rows first so they are recomputed.
+        rederive: Whether to recompute existing derived rows too; see
+            ``update_derived_tables``.
     """
     update_derived_tables(dataset_id, session, rederive=rederive)
     if rdkit_cartridge:
@@ -697,7 +698,8 @@ def update_derived_tables(
             update the ones whose value changed. Rows are updated in place, never
             deleted and reinserted: search inner-joins through these tables, so a row
             that is briefly absent is a row that is briefly unsearchable. A row whose
-            SMILES changes has its RDKit link cleared for the linking pass to redo.
+            SMILES changes keeps its RDKit link to the old structure until the linking
+            pass replaces it.
     """
     logger.debug(f"Updating derived tables for {dataset_id=}")
     start = time.time()
@@ -752,12 +754,15 @@ def update_derived_tables(
         # Updating in place, rather than deleting and reinserting, is what lets this
         # run against a live database: search inner-joins through this table, so a row
         # that is briefly absent is a row that is briefly unsearchable. The DO UPDATE
-        # fires only on a real change, so an unchanged rederive writes no WAL. Clearing
-        # rdkit_reaction_id hands the row back to the linking pass, since the structure
-        # it pointed at is the old SMILES.
+        # fires only on a real change, so an unchanged rederive writes no WAL. The RDKit
+        # link stays, so reaction search finds the row under its old structure until
+        # the linking pass, which picks it up because reaction_smiles no longer matches
+        # linked_reaction_smiles. Clearing the link would drop the reaction from
+        # reaction search until that pass, which runs only after every dataset's SMILES;
+        # linking here would insert into the shared rdkit.reactions from parallel shard
+        # transactions, which the serial pass exists to avoid.
         "ON CONFLICT (reaction_id) DO UPDATE SET "
-        "  reaction_smiles = EXCLUDED.reaction_smiles, "
-        "  rdkit_reaction_id = NULL "
+        "  reaction_smiles = EXCLUDED.reaction_smiles "
         "WHERE derived.reaction_smiles.reaction_smiles "
         "  IS DISTINCT FROM EXCLUDED.reaction_smiles"
     )
@@ -953,11 +958,10 @@ def _update_compound_smiles(
         f"VALUES (:{derived_id}, :smiles) "
         # Updated in place rather than deleted and reinserted, so a row is never
         # briefly absent from a table search inner-joins through. DO UPDATE fires only
-        # on a real change, so an unchanged rederive writes no WAL; clearing
-        # rdkit_mol_id hands the row back to the linking pass, since the structure it
-        # points at is the old SMILES.
-        f"ON CONFLICT ({derived_id}) DO UPDATE SET "
-        f"  smiles = EXCLUDED.smiles, rdkit_mol_id = NULL "
+        # on a real change, so an unchanged rederive writes no WAL. The RDKit link is
+        # left for the linking pass to replace, as for reaction SMILES in
+        # update_derived_tables: a changed SMILES no longer matches linked_smiles.
+        f"ON CONFLICT ({derived_id}) DO UPDATE SET smiles = EXCLUDED.smiles "
         f"WHERE {derived_table}.smiles IS DISTINCT FROM EXCLUDED.smiles"
     )
     for batch_start in tqdm(
@@ -1060,11 +1064,11 @@ def _update_rdkit_reactions(
     result = session.execute(
         text(f"""
             WITH scoped_reactions AS MATERIALIZED (
-                -- Scope to the dataset via the surrogate key, carrying no
-                -- rdkit_reaction_id predicate, so the planner reaches the reactions
-                -- through ix_reaction_dataset_id instead of the whole-database
-                -- "unlinked" partial index (which a backfill would rescan per (dataset,
-                -- shard)). See _link_mol_ids and #895.
+                -- Scope to the dataset via the surrogate key, carrying no link
+                -- predicate, so the planner reaches the reactions through
+                -- ix_reaction_dataset_id instead of the whole-database pending-link
+                -- partial index (which a backfill would rescan per (dataset, shard)).
+                -- See _link_mol_ids and #895.
                 SELECT ord.reaction.id AS id
                 FROM ord.reaction
                 WHERE ord.reaction.dataset_id = :dataset_pk
@@ -1081,12 +1085,14 @@ def _update_rdkit_reactions(
                     -- required: NOT EXISTS never matches a NULL, so without it a
                     -- no-SMILES reaction would re-insert a junk (NULL, NULL) row every
                     -- run. ON CONFLICT is a backstop; shards insert on disjoint
-                    -- hash-partitions.
+                    -- hash-partitions. Pending a link covers a row rederived to a new
+                    -- SMILES as well as one never linked.
                     SELECT DISTINCT derived.reaction_smiles.reaction_smiles
                         FROM derived.reaction_smiles
                         JOIN scoped_reactions
                             ON scoped_reactions.id = derived.reaction_smiles.reaction_id
-                        WHERE derived.reaction_smiles.rdkit_reaction_id IS NULL
+                        WHERE derived.reaction_smiles.linked_reaction_smiles
+                              IS DISTINCT FROM derived.reaction_smiles.reaction_smiles
                           AND derived.reaction_smiles.reaction_smiles IS NOT NULL
                           AND NOT EXISTS (
                               SELECT 1 FROM rdkit.reactions
@@ -1119,9 +1125,9 @@ def _update_rdkit_mols(
     dataset_pk = _resolve_dataset_pk(dataset_id, session)
     shard_sql, shard_params = _shard_predicate("candidates.smiles", shard)
     # Scope each compound table to the dataset via the surrogate key, in a MATERIALIZED
-    # CTE with no rdkit_mol_id predicate, so the planner reaches the compounds through
-    # ix_reaction_dataset_id rather than the whole-database "unlinked rows" partial
-    # index; new_smiles then joins the derived tables to these bounded id sets. See
+    # CTE with no link predicate, so the planner reaches the compounds through
+    # ix_reaction_dataset_id rather than the whole-database pending-link partial index;
+    # new_smiles then joins the derived tables to these bounded id sets. See
     # _link_mol_ids and #895. UNION ALL is safe: the join paths select disjoint
     # compounds (see _COMPOUND_REACTION_JOINS).
     scoped_compound_ids = "\nUNION ALL\n".join(
@@ -1151,9 +1157,9 @@ def _update_rdkit_mols(
                 {scoped_product_compound_ids}
             ),
             new_smiles AS MATERIALIZED (
-                -- MATERIALIZED barrier: resolve the not-yet-linked SMILES absent from
-                -- rdkit.mols FIRST (a cheap probe of the unique smiles index) so the
-                -- expensive mol_from_smiles/morgan_*_fp calls below run only on the
+                -- MATERIALIZED barrier: resolve the SMILES pending a link and absent
+                -- from rdkit.mols FIRST (a cheap probe of the unique smiles index) so
+                -- the expensive mol_from_smiles/morgan_*_fp calls below run only on the
                 -- survivors. Without it the planner may run those functions on every
                 -- candidate before the anti-join, slowly even for a no-op dataset.
                 -- UNION dedupes SMILES a dataset repeats across compounds.
@@ -1163,14 +1169,16 @@ def _update_rdkit_mols(
                         FROM derived.compound_smiles
                         JOIN scoped_compounds
                             ON scoped_compounds.id = derived.compound_smiles.compound_id
-                        WHERE derived.compound_smiles.rdkit_mol_id IS NULL
+                        WHERE derived.compound_smiles.linked_smiles
+                              IS DISTINCT FROM derived.compound_smiles.smiles
                     UNION
                     SELECT derived.product_compound_smiles.smiles
                         FROM derived.product_compound_smiles
                         JOIN scoped_product_compounds
                             ON scoped_product_compounds.id
                                 = derived.product_compound_smiles.product_compound_id
-                        WHERE derived.product_compound_smiles.rdkit_mol_id IS NULL
+                        WHERE derived.product_compound_smiles.linked_smiles
+                              IS DISTINCT FROM derived.product_compound_smiles.smiles
                 ) candidates
                 WHERE smiles NOT LIKE '%[Ti+5]%'  -- See https://github.com/open-reaction-database/ord-schema/issues/672.
                   AND NOT EXISTS (
@@ -1199,6 +1207,87 @@ def _update_rdkit_mols(
     )
 
 
+def _link_pending_rows(
+    session: Session,
+    *,
+    scoped_ids: str,
+    derived_table: str,
+    derived_id_column: str,
+    value_column: str,
+    link_column: str,
+    linked_column: str,
+    structure_table: str,
+    structure_key: str,
+    shard_sql: str,
+    params: dict[str, Any],
+) -> tuple[int, int]:
+    """Links one dataset's rows pending a link to their RDKit structures.
+
+    A row is pending when ``linked_column`` differs from ``value_column``: it was never
+    linked, or a rederive changed its SMILES and left the old link in place. Each such
+    row whose SMILES has a structure is pointed at it, recording the SMILES the link was
+    made from. A row still pending after that has a SMILES with no structure -- RDKit
+    cannot parse it, or ``_update_rdkit_mols`` skips it -- so any old link it holds is
+    cleared rather than left to keep the row searchable under a structure its source no
+    longer supports. Clearing ``linked_column`` too keeps it pending, so a later pass
+    retries it like a row never linked.
+
+    Both statements scope to the dataset through ``scoped_ids`` in a MATERIALIZED CTE
+    carrying no link predicate; see ``_link_mol_ids``. Table and column arguments are
+    trusted literals from ``update_rdkit_ids`` (never user input).
+
+    Args:
+        session: Active SQLAlchemy session.
+        scoped_ids: SELECT of the ``id`` of every dataset row ``derived_id_column``
+            references, binding ``:dataset_pk``.
+        derived_table: Derived table to update (e.g. ``"derived.compound_smiles"``).
+        derived_id_column: ``derived_table`` key joined to ``scoped_ids``.
+        value_column: ``derived_table`` column holding the derived SMILES.
+        link_column: ``derived_table`` foreign key to ``structure_table.id``.
+        linked_column: ``derived_table`` column recording the SMILES the link was made
+            from.
+        structure_table: Deduplicated RDKit table (``rdkit.mols`` or
+            ``rdkit.reactions``).
+        structure_key: ``structure_table``'s unique SMILES column.
+        shard_sql: Shard predicate on ``value_column`` from ``_shard_predicate``, or
+            empty.
+        params: Bind parameters for ``scoped_ids`` and ``shard_sql``.
+
+    Returns:
+        ``(linked, cleared)`` row counts.
+    """
+    linked_value = f"{derived_table}.{linked_column}"
+    pending = f"{linked_value} IS DISTINCT FROM {derived_table}.{value_column}"
+    linked = session.execute(
+        text(f"""
+            WITH scoped AS MATERIALIZED ({scoped_ids})
+            UPDATE {derived_table}
+            SET {link_column} = {structure_table}.id,
+                {linked_column} = {structure_table}.{structure_key}
+            FROM {structure_table}, scoped
+            WHERE {derived_table}.{derived_id_column} = scoped.id
+              AND {structure_table}.{structure_key} = {derived_table}.{value_column}
+              AND {pending}
+              {shard_sql}
+            """),  # noqa: S608  (table/column names are internal constants)
+        params,
+    )
+    cleared = session.execute(
+        text(f"""
+            WITH scoped AS MATERIALIZED ({scoped_ids})
+            UPDATE {derived_table}
+            SET {link_column} = NULL, {linked_column} = NULL
+            FROM scoped
+            WHERE {derived_table}.{derived_id_column} = scoped.id
+              AND {derived_table}.{link_column} IS NOT NULL
+              AND {pending}
+              {shard_sql}
+            """),  # noqa: S608  (table/column names are internal constants)
+        params,
+    )
+    return cast(Any, linked).rowcount, cast(Any, cleared).rowcount
+
+
 def _link_mol_ids(
     session: Session,
     *,
@@ -1208,19 +1297,19 @@ def _link_mol_ids(
     reaction_joins: tuple[str, ...],
     dataset_pk: Any,
     shard: tuple[int, int] | None = None,
-) -> int:
+) -> tuple[int, int]:
     """Links rdkit.mols ids into a derived compound-SMILES table for one dataset.
 
     The Compound and ProductCompound updates are identical apart from the tables and
     join paths, so they share this helper. Table/column arguments are trusted literals
     from ``update_rdkit_ids`` (never user input); ``dataset_pk`` is a bind param.
 
-    One statement runs per join path. Each scopes to the dataset in a MATERIALIZED CTE
-    keyed on the surrogate ``dataset_pk`` and carrying no rdkit_mol_id predicate, so the
-    planner uses a per-dataset row estimate and reaches the compounds through
-    ix_reaction_dataset_id; the outer UPDATE then touches only those compounds' derived
-    rows. Without this a backfill -- every dataset's rows unlinked at once -- rescans
-    the whole unlinked set once per (dataset, shard); see
+    One pass of ``_link_pending_rows`` runs per join path. Each scopes to the dataset in
+    a MATERIALIZED CTE keyed on the surrogate ``dataset_pk`` and carrying no link
+    predicate, so the planner uses a per-dataset row estimate and reaches the compounds
+    through ix_reaction_dataset_id; the outer UPDATE then touches only those compounds'
+    derived rows. Without this a backfill -- every dataset's rows pending at once --
+    rescans the whole pending set once per (dataset, shard); see
     https://github.com/open-reaction-database/ord-schema/issues/895. The paths select
     disjoint compounds, so a row is linked by exactly one of them.
 
@@ -1239,38 +1328,43 @@ def _link_mol_ids(
             shard links exactly the rows it inserted.
 
     Returns:
-        The number of rows updated.
+        ``(linked, cleared)`` row counts; see ``_link_pending_rows``.
     """
     shard_sql, shard_params = _shard_predicate(f"{derived_table}.smiles", shard)
-    rows = 0
+    linked = cleared = 0
     for reaction_join in reaction_joins:
-        result = session.execute(
-            text(f"""
-                WITH scoped_compounds AS MATERIALIZED (
-                    SELECT {compound_table}.id AS id
-                    FROM {compound_table}
-                    {reaction_join}
-                    WHERE ord.reaction.dataset_id = :dataset_pk
-                )
-                UPDATE {derived_table}
-                SET rdkit_mol_id = rdkit.mols.id
-                FROM rdkit.mols, scoped_compounds
-                WHERE {derived_table}.{derived_id_column} = scoped_compounds.id
-                  AND rdkit.mols.smiles = {derived_table}.smiles
-                  AND {derived_table}.rdkit_mol_id IS NULL
-                  {shard_sql}
-                """),  # noqa: S608
-            # (table/column names are internal constants, not user input)
-            {"dataset_pk": dataset_pk, **shard_params},
+        path_linked, path_cleared = _link_pending_rows(
+            session,
+            scoped_ids=f"""
+                SELECT {compound_table}.id AS id
+                FROM {compound_table}
+                {reaction_join}
+                WHERE ord.reaction.dataset_id = :dataset_pk
+                """,  # noqa: S608  (table names are internal constants)
+            derived_table=derived_table,
+            derived_id_column=derived_id_column,
+            value_column="smiles",
+            link_column="rdkit_mol_id",
+            linked_column="linked_smiles",
+            structure_table="rdkit.mols",
+            structure_key="smiles",
+            shard_sql=shard_sql,
+            params={"dataset_pk": dataset_pk, **shard_params},
         )
-        rows += cast(Any, result).rowcount
-    return rows
+        linked += path_linked
+        cleared += path_cleared
+    return linked, cleared
 
 
 def update_rdkit_ids(
     dataset_id: str, session: Session, *, shard: tuple[int, int] | None = None
 ) -> None:
     """Updates RDKit reaction and mol ID associations in the ORD tables.
+
+    Links every row pending a link, including one a rederive left linked to the
+    structure of its old SMILES; see ``_link_pending_rows``. Run it after
+    ``update_rdkit_tables``, which inserts the structures these links point at: a row
+    whose new SMILES has no structure yet would have its old link cleared.
 
     ``shard`` (index, num_shards) restricts the links to one SMILES-hash partition,
     matching the insert partition in ``update_rdkit_tables`` so shard ``k`` links
@@ -1284,35 +1378,33 @@ def update_rdkit_ids(
     _check_server_version(session.connection())
     start = time.time()
     # Each UPDATE scopes to the dataset in a MATERIALIZED CTE keyed on the surrogate,
-    # carrying no rdkit_*_id predicate, so the planner reaches the rows through
-    # ix_reaction_dataset_id. The earlier flat ``UPDATE ... FROM ord.reaction WHERE
-    # ... rdkit_*_id IS NULL`` let it drive from the "unlinked rows" partial index --
+    # carrying no link predicate, so the planner reaches the rows through
+    # ix_reaction_dataset_id. A flat ``UPDATE ... FROM ord.reaction`` filtered on the
+    # pending-link predicate can drive from the pending-link partial index instead --
     # fine on an end-to-end load (the set drains dataset by dataset) but quadratic on a
-    # backfill, where every dataset is unlinked at once and each (dataset, shard)
+    # backfill, where every dataset is pending at once and each (dataset, shard)
     # rescans the whole set. See #895.
     dataset_pk = _resolve_dataset_pk(dataset_id, session)
     reaction_shard_sql, reaction_shard_params = _shard_predicate(
         "derived.reaction_smiles.reaction_smiles", shard
     )
-    reaction_result = session.execute(
-        text(f"""
-            WITH scoped_reactions AS MATERIALIZED (
-                SELECT ord.reaction.id AS id
-                FROM ord.reaction
-                WHERE ord.reaction.dataset_id = :dataset_pk
-            )
-            UPDATE derived.reaction_smiles
-            SET rdkit_reaction_id = rdkit.reactions.id
-            FROM rdkit.reactions, scoped_reactions
-            WHERE derived.reaction_smiles.reaction_id = scoped_reactions.id
-              AND rdkit.reactions.reaction_smiles
-                  = derived.reaction_smiles.reaction_smiles
-              AND derived.reaction_smiles.rdkit_reaction_id IS NULL
-              {reaction_shard_sql}
-            """),  # noqa: S608  (shard predicate is an internal constant fragment)
-        {"dataset_pk": dataset_pk, **reaction_shard_params},
+    reaction_rows = _link_pending_rows(
+        session,
+        scoped_ids="""
+            SELECT ord.reaction.id AS id
+            FROM ord.reaction
+            WHERE ord.reaction.dataset_id = :dataset_pk
+            """,
+        derived_table="derived.reaction_smiles",
+        derived_id_column="reaction_id",
+        value_column="reaction_smiles",
+        link_column="rdkit_reaction_id",
+        linked_column="linked_reaction_smiles",
+        structure_table="rdkit.reactions",
+        structure_key="reaction_smiles",
+        shard_sql=reaction_shard_sql,
+        params={"dataset_pk": dataset_pk, **reaction_shard_params},
     )
-    reaction_rows = cast(Any, reaction_result).rowcount
     compound_rows = _link_mol_ids(
         session,
         derived_table="derived.compound_smiles",
@@ -1333,6 +1425,6 @@ def update_rdkit_ids(
     )
     logger.debug(
         f"Updating RDKit IDs took {time.time() - start:g}s "
-        f"(reaction={reaction_rows}, compound={compound_rows}, "
+        f"((linked, cleared): reaction={reaction_rows}, compound={compound_rows}, "
         f"product_compound={product_compound_rows})"
     )
