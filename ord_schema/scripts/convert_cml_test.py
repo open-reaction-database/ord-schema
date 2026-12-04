@@ -412,7 +412,7 @@ def test_import_amounts_with_units_in_text(caplog):
           </productList>
         </reaction>"""
     )
-    # A mass is kept over moles, as parse_uspto does.
+    # The mass is kept over the moles listed before it.
     assert _input_compound(reaction, "A").amount.mass == reaction_pb2.Mass(
         value=0.52, units=reaction_pb2.Mass.GRAM
     )

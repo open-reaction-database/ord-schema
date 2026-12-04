@@ -835,8 +835,8 @@ def _read_input_compound(
     """Converts a reactant, spectator, or substance to an input Compound.
 
     ORD holds one amount per compound. The first mass or volume is kept, or the first
-    moles if there is neither (as parse_uspto does); every other amount is recorded
-    as unmapped.
+    moles if there is neither; every other amount is recorded as unmapped.
+    parse_uspto also prefers a mass or volume to moles.
 
     Args:
         participant: The CML element.

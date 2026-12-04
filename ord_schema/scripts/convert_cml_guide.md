@@ -173,7 +173,7 @@ Inputs are written in `addition_order`, ties broken by key.
 | `@role` names no ORD role, e.g. `subst:indicator` | Fall back to the list's default and log it | Matching drops any prefix, folds case, and treats spaces and hyphens as underscores, so `subst:catalyst` and `Internal-Standard` still map |
 | Reactants, spectators, and substances | Each is its own `ReactionInput` | CMLReact does not say which were added together |
 | A `substanceList` typed `solution` or `mixture`, holding its own `amount`, or nested in another list | One `ReactionInput` | The document grouped these compounds as one addition |
-| An input compound with several amounts | Keep the first mass or volume (or the moles if that is all there is) and log the rest | ORD holds one amount per compound; this matches `parse_uspto.py` |
+| An input compound with several amounts | Keep the first mass or volume (or the first moles if there is neither) and log the rest | ORD holds one amount per compound; `parse_uspto.py` also prefers a mass or volume to moles |
 | An input compound with no amount | `amount.unmeasured` with `type=CUSTOM`, `details="amount not reported in CML"` | ORD requires an amount on every input; export skips this placeholder silently, so round trips are clean |
 | A percentage on an input | Log it | ORD has no yield or purity on inputs |
 | `@count` other than 1 | Log it | ORD has no stoichiometric coefficient |
