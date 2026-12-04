@@ -20,7 +20,7 @@ import pytest
 from google.protobuf import text_format
 from rdkit import Chem
 
-from ord_schema import templating
+from ord_schema import templating, validations
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
 
@@ -146,6 +146,26 @@ def test_missing_values_preserve_crude_inputs(valid_reaction):
     assert "optional" not in dataset.reactions[0].inputs
     assert "crude" in dataset.reactions[0].inputs
     assert "optional" in dataset.reactions[1].inputs
+
+
+def test_input_composition_warnings_do_not_block_enumeration(valid_reaction):
+    amine = valid_reaction.inputs["amine"].components.add()
+    amine.identifiers.add(type="SMILES", value="$amine$")
+    amine.amount.mass.value = 1
+    amine.amount.mass.units = reaction_pb2.Mass.GRAM
+    dataset = templating.generate_dataset(
+        name="test",
+        description="test",
+        template_string=text_format.MessageToString(valid_reaction),
+        df=pd.DataFrame({"amine": ["CCN", "CCCN"]}),
+        validate=True,
+    )
+    assert len(dataset.reactions) == 2
+    for reaction in dataset.reactions:
+        output = validations.validate_message(reaction, raise_on_error=False)
+        assert output.errors == []
+        assert len(output.warnings) == 1
+        assert "Each reaction input holds a single component" in output.warnings[0]
 
 
 @pytest.mark.parametrize("suffix", [".csv", ".xlsx"])

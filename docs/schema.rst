@@ -456,6 +456,13 @@ Reaction
   ``is_limiting`` field set to ``TRUE``.
 * If ``options.validate_ids=True``, ``reaction_id`` must match ``^ord-[0-9a-f]{32}$``.
 * If ``options.require_provenance=True``, ``Reaction.provenance`` must be defined.
+* Each ``ReactionInput`` is one addition, so a solute goes in the same input as its
+  solvent. More than one input, each holding a single ``Compound``, draws a warning
+  unless each input has a distinct ``addition_order``, recording that each was added
+  neat in turn.
+* A single input holding more than one ``REACTANT``, ``REAGENT``, or ``CATALYST``
+  draws a suggestion to record each separate addition as its own input. It is
+  acceptable when the order of addition is unknown.
 
 ReactionAnalysis
 ================

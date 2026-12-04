@@ -902,6 +902,181 @@ def test_info_never_raises_and_is_carried_by_extend():
     assert all(text.startswith("Reaction: Suggestion: ") for text in output.info)
 
 
+_SINGLE_COMPONENT_INPUTS = (
+    "Reaction: Each reaction input holds a single component; components added "
+    "together, such as a solute and its solvent, belong in one input, and inputs "
+    "added one after another should each have a distinct addition_order"
+)
+_COMBINED_ACTIVE_COMPONENTS = (
+    "Reaction: Suggestion: the only reaction input combines several reactants, "
+    "reagents, or catalysts; if they were added separately, record each addition "
+    "as its own input"
+)
+
+
+def _reaction_input(*roles: str, addition_order: int = 0, crude: bool = False):
+    """Builds a ReactionInput holding one alkane component per reaction role."""
+    reaction_input = reaction_pb2.ReactionInput(addition_order=addition_order)
+    for index, role in enumerate(roles, start=1):
+        reaction_input.components.add(
+            identifiers=[{"type": "SMILES", "value": "C" * index}],
+            amount={"moles": {"value": 1, "units": "MILLIMOLE"}},
+            reaction_role=role,
+        )
+    if crude:
+        reaction_input.crude_components.add(
+            reaction_id="ord-c0bbd41f095a44a78b6221135961d809",
+            has_derived_amount=True,
+        )
+    return reaction_input
+
+
+def _reaction_with_inputs(*inputs, workup_inputs=()) -> reaction_pb2.Reaction:
+    """Builds a Reaction around its inputs that otherwise validates cleanly."""
+    message = reaction_pb2.Reaction(
+        provenance={
+            "doi": "10.1126/science.aap9112",
+            "record_created": {
+                "time": {"value": "2026-12-01"},
+                "person": {"name": "test", "email": "test@example.com"},
+            },
+        }
+    )
+    for index, reaction_input in enumerate(inputs):
+        message.inputs[f"input {index}"].CopyFrom(reaction_input)
+    for reaction_input in workup_inputs:
+        message.workups.add(type="ADDITION", input=reaction_input)
+    message.outcomes.add(
+        products=[{"identifiers": [{"type": "SMILES", "value": "CO"}]}]
+    )
+    return message
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        (_reaction_input("REACTANT"), _reaction_input("REACTANT")),
+        (
+            _reaction_input("REACTANT"),
+            _reaction_input("SOLVENT"),
+            _reaction_input("REAGENT"),
+        ),
+        # Inputs that share an addition_order were added together.
+        (
+            _reaction_input("REACTANT", addition_order=1),
+            _reaction_input("CATALYST", addition_order=1),
+        ),
+        # An unset order records nothing about the sequence.
+        (
+            _reaction_input("REACTANT", addition_order=1),
+            _reaction_input("REAGENT"),
+        ),
+    ],
+)
+def test_inputs_holding_a_single_component_each_warn(inputs):
+    output = _run_validation(_reaction_with_inputs(*inputs), recurse=False)
+    assert output.errors == []
+    assert output.warnings == [_SINGLE_COMPONENT_INPUTS]
+    assert output.info == []
+
+
+@pytest.mark.parametrize(
+    ("inputs", "workup_inputs"),
+    [
+        # One input is one addition, whatever it holds.
+        ((_reaction_input("REACTANT"),), ()),
+        # A solute and its solvent, added as one solution.
+        ((_reaction_input("REACTANT", "SOLVENT"), _reaction_input("REAGENT")), ()),
+        # Neat compounds added strictly in sequence.
+        (
+            (
+                _reaction_input("REACTANT", addition_order=1),
+                _reaction_input("SOLVENT", addition_order=2),
+                _reaction_input("REAGENT", addition_order=3),
+            ),
+            (),
+        ),
+        # A crude component is a mixture, not a single compound.
+        ((_reaction_input(crude=True), _reaction_input("REAGENT")), ()),
+        # Workup additions are not reaction inputs.
+        (
+            (_reaction_input("REACTANT", "SOLVENT"),),
+            (_reaction_input("REAGENT"), _reaction_input("SOLVENT")),
+        ),
+    ],
+)
+def test_inputs_grouped_by_addition_do_not_warn(inputs, workup_inputs):
+    message = _reaction_with_inputs(*inputs, workup_inputs=workup_inputs)
+    output = _run_validation(message, recurse=False)
+    assert output.errors == []
+    assert output.warnings == []
+    assert output.info == []
+
+
+@pytest.mark.parametrize(
+    "roles",
+    [
+        ("REACTANT", "REACTANT"),
+        ("REACTANT", "REAGENT", "SOLVENT"),
+        ("REAGENT", "CATALYST"),
+    ],
+)
+def test_a_single_input_of_several_active_components_is_a_suggestion(roles):
+    message = _reaction_with_inputs(_reaction_input(*roles))
+    output = _run_validation(message, recurse=False)
+    assert output.errors == []
+    assert output.warnings == []
+    assert output.info == [_COMBINED_ACTIVE_COMPONENTS]
+
+
+@pytest.mark.parametrize(
+    ("inputs", "workup_inputs"),
+    [
+        # One active component, in its solvent, with an internal standard.
+        ((_reaction_input("REACTANT", "SOLVENT", "INTERNAL_STANDARD"),), ()),
+        # A crude component carries no reaction role.
+        ((_reaction_input("REAGENT", crude=True),), ()),
+        # Several reactants added together, then a solvent: separate additions.
+        ((_reaction_input("REACTANT", "REACTANT"), _reaction_input("SOLVENT")), ()),
+        # Workup inputs are not reaction inputs.
+        (
+            (_reaction_input("REACTANT", "SOLVENT"),),
+            (_reaction_input("REAGENT", "REAGENT", "CATALYST"),),
+        ),
+    ],
+)
+def test_inputs_without_combined_active_components_suggest_nothing(
+    inputs, workup_inputs
+):
+    message = _reaction_with_inputs(*inputs, workup_inputs=workup_inputs)
+    output = _run_validation(message, recurse=False)
+    assert output.errors == []
+    assert output.warnings == []
+    assert output.info == []
+
+
+@pytest.mark.parametrize(
+    ("inputs", "warnings", "info"),
+    [
+        (
+            (_reaction_input("REACTANT"), _reaction_input("REAGENT")),
+            [_SINGLE_COMPONENT_INPUTS],
+            [],
+        ),
+        (
+            (_reaction_input("REACTANT", "REAGENT", "CATALYST"),),
+            [],
+            [_COMBINED_ACTIVE_COMPONENTS],
+        ),
+    ],
+)
+def test_input_composition_findings_do_not_fail_full_validation(inputs, warnings, info):
+    output = _run_validation(_reaction_with_inputs(*inputs), raise_on_error=True)
+    assert output.errors == []
+    assert output.warnings == warnings
+    assert output.info == info
+
+
 def test_missing_provenance():
     message = reaction_pb2.Reaction()
     _ = message.inputs["test"]
