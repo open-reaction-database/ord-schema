@@ -95,6 +95,8 @@ dataset.reactions.append(reaction)
 updates.update_dataset(dataset)
 ```
 
+With `keep_submitter_ids=True`, each replaced `reaction_id` is kept as a `CUSTOM` reaction identifier with `details: "SUBMITTER_REACTION_ID"`, except IDs that have the shape of an ORD Reaction Editor placeholder (`updates.is_editor_placeholder_id`).
+
 `datasets.save_dataset` dispatches on the filename suffix:
 
 ```python
