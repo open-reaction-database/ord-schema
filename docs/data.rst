@@ -94,3 +94,11 @@ The
 `examples <https://github.com/open-reaction-database/ord-schema/tree/main/examples>`_
 are Jupyter notebooks, drawn from published papers, that build and use datasets
 with the full reaction schema.
+
+To bring data written with an earlier release of ``ord-schema``, or code written
+against one, up to the current release, see :doc:`upgrading`.
+
+.. toctree::
+   :hidden:
+
+   upgrading
