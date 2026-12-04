@@ -302,7 +302,7 @@ def test_example_submission_is_current():
 
 @pytest.fixture
 def kinetics_reaction(valid_reaction) -> reaction_pb2.Reaction:
-    """A valid reaction with one outcome, a conversion, and a temperature setpoint."""
+    """A valid reaction with a temperature setpoint and one outcome."""
     valid_reaction.conditions.temperature.setpoint.value = 60
     valid_reaction.conditions.temperature.setpoint.units = (
         reaction_pb2.Temperature.CELSIUS

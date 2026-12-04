@@ -149,7 +149,7 @@ def _substitute(string: str, substitutions: Mapping[str, ord_schema.ScalarType])
 
     Args:
         string: Pbtxt containing placeholder substrings to replace.
-        substitutions: Maps each placeholder substring to its replacement.
+        substitutions: Maps each placeholder substring to the cell that fills it.
 
     Returns:
         The template with every placeholder in ``substitutions`` replaced.
@@ -309,9 +309,9 @@ def _holds_null(field: ord_schema.FieldDescriptor, value: Any) -> bool:
 def _prune_nulls(message: ord_schema.Message, clear: bool = False) -> bool:
     """Removes each null value with the innermost repeated-field element holding it.
 
-    A null is a NaN number or a string ``_is_null`` accepts. An element of a
-    repeated or map field holding one is removed: a product measurement whose
-    value is null goes, and the product stays.
+    A null is a NaN number or a string ``_is_null`` accepts. Map entries count
+    as elements: a product measurement whose value is null goes, and the
+    product stays.
 
     Args:
         message: The message to prune in place.
@@ -348,7 +348,7 @@ def _prune_nulls(message: ord_schema.Message, clear: bool = False) -> bool:
 def generate_submessages(
     template_string: str, message_type: type[_MessageT], df: pd.DataFrame
 ) -> list[_MessageT]:
-    """Fills a template once per spreadsheet row, one message per row.
+    """Fills a message template once per spreadsheet row.
 
     A null cell removes the innermost element of a repeated field inside the
     message that holds it, such as one product measurement. A null with no such
