@@ -819,15 +819,16 @@ def _index_condition(path: str, allocate: Callable[[], str]) -> str | None:
     )
 
 
-def _relations_read(sql: str, looked_up: dict[str, str]) -> str:
+def _relations_read(compiled: query.Compiled, looked_up: dict[str, str]) -> str:
     """Returns which relations a compiled query reads, for a person reading the log.
 
-    Read off the SQL rather than recorded as the compiler asks for views: compiling a
-    nested quantifier looks up the inner level's pivot before the outer level can
-    decline, and the whole quantifier is then answered from the projection's lists.
+    The index and the pivots are read off the SQL rather than recorded as the compiler
+    asks for views: compiling a nested quantifier looks up the inner level's pivot
+    before the outer level can decline, and the whole quantifier is then answered from
+    the projection's lists. The arrivals are read off ``compiled.history_route``.
 
     Args:
-        sql: The compiled query.
+        compiled: The compiled query.
         looked_up: The view each pivot lookup returned, keyed by level.
 
     Returns:
@@ -835,27 +836,22 @@ def _relations_read(sql: str, looked_up: dict[str, str]) -> str:
         commits, alone where the SQL reads nothing else, or the projection alone.
     """
     reads = []
-    if _INDEX_RELATION in sql:
+    if _INDEX_RELATION in compiled.sql:
         reads.append("the occurrence index")
-    if _reads_history(sql):
-        # Joined or semi-joined, the SQL reads the reactions in a FROM; alone, never.
-        alone = re.search(rf"\bFROM {query.TABLE}\b", sql) is None
-        reads.append("the arrivals alone" if alone else "the arrivals")
+    if compiled.history_route == "alone":
+        reads.append("the arrivals alone")
+    elif compiled.history_route is not None:
+        reads.append("the arrivals")
     # Matched as whole words, since one level's view name can begin another's:
     # pivot_outcomes_products is a prefix of pivot_outcomes_products_measurements.
     pivoted = sorted(
         path
         for path, name in looked_up.items()
-        if re.search(rf"\b{re.escape(name)}\b", sql)
+        if re.search(rf"\b{re.escape(name)}\b", compiled.sql)
     )
     if pivoted:
         reads.append(f"the pivots over {pivoted}")
     return " and ".join(reads) or "the projection alone"
-
-
-def _reads_history(sql: str) -> bool:
-    """Returns whether compiled SQL reads the arrivals relation."""
-    return re.search(rf"\b(?:FROM|JOIN)\s+{query.HISTORY_TABLE}\b", sql) is not None
 
 
 def _group(entry_of: array.array, count: int) -> tuple[array.array, array.array]:
@@ -2822,8 +2818,8 @@ class Corpus:
         deadline.check("compiling the query")
         if compiled.limit != request.limit:
             logger.info("the corpus bounds this query at %d rows", compiled.limit)
-        logger.info("this query reads %s", _relations_read(compiled.sql, looked_up))
-        if _reads_history(compiled.sql):
+        logger.info("this query reads %s", _relations_read(compiled, looked_up))
+        if compiled.history_route is not None:
             # The arrivals are found by reaction ID, as a pivot's elements are,
             # and read alone they stand for the reactions.
             self._require_one_first_commit_each()

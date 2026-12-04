@@ -6434,19 +6434,43 @@ class TestFirstCommitsAlone:
         assert "this query reads the projection alone" in _messages(caplog)
 
 
+_HAS_DATASET = {"op": "not_null", "path": "dataset_id"}
+
+
 @pytest.mark.parametrize(
-    ("sql", "reads"),
+    ("payload", "logged"),
     [
-        ("SELECT reaction_id FROM arrivals", True),
-        # Matched across any whitespace, so a line break in the compiled SQL still
-        # counts as reading the history.
-        ("SELECT 1 FROM reactions JOIN\n    arrivals USING (reaction_id)", True),
-        ('SELECT count(*) AS "arrivals" FROM reactions', False),
+        ({"where": _HAS_DATASET}, "the projection alone"),
+        (
+            {"aggregate": {"measures": [{"fn": "count", "name": "arrivals"}]}},
+            "the projection alone",
+        ),
+        ({"where": {"op": "and", "clauses": _ADDED_IN_2022}}, "the arrivals alone"),
+        (
+            {
+                "where": _HAS_DATASET,
+                "order_by": [{"key": "first_commit.timestamp"}],
+            },
+            "the arrivals",
+        ),
+        (
+            {"where": {"op": "and", "clauses": [_HAS_DATASET, *_ADDED_IN_2022]}},
+            "the arrivals",
+        ),
     ],
+    ids=["unnamed", "measure_name", "alone", "joined", "semi_joined"],
 )
-def test_reads_history_needs_the_relation_after_from_or_join(sql, reads):
-    assert query.HISTORY_TABLE == "arrivals"
-    assert execute._reads_history(sql) is reads
+def test_checks_the_arrivals_on_every_route_to_them(
+    history_corpus, monkeypatch, caplog, payload, logged
+):
+    checks = []
+    monkeypatch.setattr(
+        history_corpus, "_require_one_first_commit_each", lambda: checks.append(True)
+    )
+    with caplog.at_level(logging.INFO, logger=execute.logger.name):
+        history_corpus.search(query.Query.model_validate(payload))
+    assert f"this query reads {logged}" in _messages(caplog)
+    assert checks == ([True] if logged.startswith("the arrivals") else [])
 
 
 _PYRIDINE_AS_REACTANT = _exists(
