@@ -45,4 +45,5 @@ examples.
   go in `notes.procedure_details`.
 
 Discussion:
-[#382](https://github.com/open-reaction-database/ord-schema/issues/382).
+[#382](https://github.com/open-reaction-database/ord-schema/issues/382),
+[#1245](https://github.com/open-reaction-database/ord-schema/pull/1245).
