@@ -126,9 +126,9 @@ text = convert_cml.dataset_to_cml(dataset)
 | `amount` on an input | `Compound.amount` (mass, moles, or volume) |
 | `amount` on a product | a mass, moles, or volume becomes an `AMOUNT` measurement; a percentage becomes a `YIELD` measurement |
 | `molecule/name` | `NAME`; `convention="iupac:name"` → `IUPAC_NAME`; `convention="cas:regno"` → `CAS_NUMBER` |
-| `molecule/identifier` | `CompoundIdentifier` by convention: `smiles`, `cxsmiles`, `inchi`, `inchikey`, `cas`/`regno`, `cid`, `ord:<type>`; a value starting `InChI=` with no convention is read as `INCHI`; anything else → `CUSTOM` with the convention in `details` |
+| `molecule/identifier` | `CompoundIdentifier` by convention: every convention export writes, then by the part after the colon: `smiles`, `cxsmiles`, `inchi`, `inchikey`, `cas`/`regno`, `cid`, `ord:<type>`; a value starting `InChI=` with no convention is read as `INCHI`; anything else → `CUSTOM` with the convention in `details` |
 | `molecule/atomArray` and `bondArray` | `SMILES`, only when the molecule has no SMILES, CXSMILES, InChI, or MolBlock identifier |
-| `molecule/@ref` or participant `@ref` | the `molecule` with that `@id`, looked up in the reaction and then the whole document |
+| `molecule/@ref` or participant `@ref` | the `molecule` with that `@id`, looked up in the reaction and then the whole document; a `title` beside the `ref` is kept as a `NAME` too |
 | `conditionList/scalar`, `dictRef` (or `title`) `temperature`/`temp` | `conditions.temperature.setpoint`; `@errorValue` → `precision` |
 | … `pressure`/`press` | `conditions.pressure.setpoint` |
 | … `time`/`duration`/`reactionTime` | `outcomes[0].reaction_time` |
@@ -136,7 +136,7 @@ text = convert_cml.dataset_to_cml(dataset)
 | any other `scalar`, and `conditionList/description` or `name` | a line of `conditions.details` |
 | `reactionList/@title`, `reactionList/description` | `Dataset.name`, `Dataset.description`, unless `--name` or `--description` is given |
 
-Conventions are matched on the part after the last colon, folded to lower case, so `cml:smiles` and `daylight:smiles` both read as SMILES. Elements outside the CML namespace are reported by the prefix the document gave them.
+Conventions are matched case-insensitively: first whole, against the ones export writes (so `chemspider:id` reads back as `CHEMSPIDER_ID`), then by the part after the last colon, so `cml:smiles` and `daylight:smiles` both read as SMILES. Elements outside the CML namespace are reported by the prefix the document gave them.
 
 ## Export mapping
 
@@ -179,7 +179,7 @@ Inputs are written in `addition_order`, ties broken by key.
 | `@count` other than 1 | Log it | ORD has no stoichiometric coefficient |
 | A molecule with only atom arrays | Read the structure with RDKit into a `SMILES` identifier; stereochemistry (`atomParity`, `bondStereo`) is logged, not read | An identifier is required; a wrong stereo assignment is worse than none |
 | Atom arrays RDKit cannot read (unknown element, valence error) | Log it and keep the participant by its title or name | The rest of the reaction is still useful |
-| A `@ref` that matches no `@id`, or several | Log it; name the compound by the participant's `@title`, then by the reference | No structure to read |
+| A `@ref` that matches no `@id`, or several | Log it; name the compound by the referring molecule's `@title`, then the participant's, then the reference | No structure to read |
 | A second temperature, pressure, pH, or time scalar; any other scalar | Keep the text in `conditions.details` and log it | ORD has one setpoint per field |
 | An ORD input holding a reactant and other components | Write each component apart and log the grouping | CML readers look for reactants in the `reactantList` |
 | ORD fields CML cannot hold (`setup`, `workups`, `provenance`, stirring, illumination, later outcomes, analyses, amount `precision`, other measurement types, …) | Log each field path once per reaction | Export never invents a CML extension |

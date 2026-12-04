@@ -460,12 +460,24 @@ def test_import_molecule_references(caplog):
               <reactant><molecule ref="water"/></reactant>
               <reactant ref="twin"/>
               <reactant title="mystery"><molecule ref="missing"/></reactant>
+              <reactant><molecule ref="water" title="aqua"/></reactant>
+              <reactant><molecule ref="absent" title="lost"/></reactant>
             </reactantList>
           </reaction>
         </cml>"""
     )
     water = _input_compound(reaction, "water")
     assert [identifier.value for identifier in water.identifiers] == ["water", "O"]
+    # A title beside a reference is a name; the referenced structure still resolves.
+    aqua = _input_compound(reaction, "aqua")
+    assert [identifier.value for identifier in aqua.identifiers] == [
+        "aqua",
+        "water",
+        "O",
+    ]
+    lost = _input_compound(reaction, "lost")
+    assert [identifier.value for identifier in lost.identifiers] == ["lost"]
+    assert "molecule/@ref 'absent' (no unique molecule with that id)" in caplog.text
     # Neither an ambiguous nor a dangling reference resolves; the title wins over
     # the reference as the name.
     assert _input_compound(reaction, "twin").identifiers[0].value == "twin"
@@ -737,6 +749,45 @@ def test_round_trip_from_ord(caplog):
         reactions=convert_cml.cml_to_reactions(root),
     )
     assert reimported == dataset
+
+
+@pytest.mark.parametrize(
+    "identifier_type",
+    reaction_pb2.CompoundIdentifier.CompoundIdentifierType.values(),
+    ids=reaction_pb2.CompoundIdentifier.CompoundIdentifierType.keys(),
+)
+def test_round_trip_compound_identifier_types(identifier_type):
+    identifier = reaction_pb2.CompoundIdentifier(
+        type=identifier_type, value="v1", details="d"
+    )
+    if identifier_type in convert_cml._COMPOUND_TYPES_WITHOUT_DETAILS:
+        identifier.ClearField("details")
+    reaction = reaction_pb2.Reaction()
+    reaction.inputs["A"].components.add(
+        identifiers=[identifier],
+        reaction_role="REAGENT",
+        amount={
+            "unmeasured": {"type": "CUSTOM", "details": convert_cml.NO_AMOUNT_DETAILS}
+        },
+    )
+    root = ET.fromstring(convert_cml.reactions_to_cml([reaction]))  # noqa: S314
+    assert convert_cml.cml_to_reactions(root) == [reaction]
+
+
+@pytest.mark.parametrize(
+    "identifier_type",
+    reaction_pb2.ReactionIdentifier.ReactionIdentifierType.values(),
+    ids=reaction_pb2.ReactionIdentifier.ReactionIdentifierType.keys(),
+)
+def test_round_trip_reaction_identifier_types(identifier_type):
+    identifier = reaction_pb2.ReactionIdentifier(
+        type=identifier_type, value="v1", details="d"
+    )
+    if identifier_type in convert_cml._REACTION_TYPES_WITHOUT_DETAILS:
+        identifier.ClearField("details")
+    reaction = reaction_pb2.Reaction(identifiers=[identifier])
+    root = ET.fromstring(convert_cml.reactions_to_cml([reaction]))  # noqa: S314
+    assert convert_cml.cml_to_reactions(root) == [reaction]
 
 
 def test_round_trip_from_cml(tmp_path):

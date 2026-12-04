@@ -186,7 +186,14 @@ _REACTION_TYPES_WITHOUT_DETAILS = frozenset(_REACTION_CONVENTIONS) | {
     _ReactionIdentifier.REACTION_TYPE
 }
 
-# Conventions read on import by the part after the last colon, so "cml:smiles" (the
+# The conventions export writes, which import reads back whole; "chemspider:id" has
+# no part after the colon that names it alone.
+_COMPOUND_CONVENTION_TYPES = {
+    convention.lower(): identifier_type
+    for identifier_type, convention in _COMPOUND_CONVENTIONS.items()
+}
+
+# Other conventions are read by the part after the last colon, so "cml:smiles" (the
 # NextMove patent files) and "daylight:smiles" both read as SMILES.
 _COMPOUND_CONVENTION_NAMES = {
     "smiles": _CompoundIdentifier.SMILES,
@@ -456,6 +463,8 @@ def _compound_identifier_type(element: ET.Element, value: str) -> tuple[int, str
                 _CompoundIdentifier.CompoundIdentifierType.Value(name),
                 element.get("title", ""),
             )
+    if convention.lower() in _COMPOUND_CONVENTION_TYPES:
+        return _COMPOUND_CONVENTION_TYPES[convention.lower()], ""
     key = _normalize_key(convention)
     if key in _COMPOUND_CONVENTION_NAMES:
         return _COMPOUND_CONVENTION_NAMES[key], ""
@@ -640,7 +649,11 @@ def _read_molecule(
         it as a name; otherwise None.
     """
     ref = molecule.get("ref")
-    if ref and not len(molecule) and not molecule.get("title"):
+    if ref and not len(molecule):
+        # A title beside the reference names the compound too.
+        _add_identifier(
+            identifiers, _CompoundIdentifier.NAME, molecule.get("title", "")
+        )
         resolved = _resolve_reference(ref, state)
         if resolved is None:
             state.note(f"molecule/@ref {ref!r} (no unique molecule with that id)")
