@@ -94,6 +94,11 @@ python -m ord_schema.scripts.enumerate_dataset --template=... --spreadsheet=... 
 python -m ord_schema.scripts.pb_to_parquet_dataset data/*/*.pb.gz --output=dataset.parquet
 
 python -m ord_schema.scripts.convert_udm_to_ord --input=export.xml
+
+python -m ord_schema.scripts.convert_rxn --input=reactions.rdf --output=dataset.pbtxt
+
+python -m ord_schema.scripts.convert_reaction_smiles --input=dataset.pb.gz \
+    --output=reactions.smi
 ```
 
 Every option shown is required; each script takes optional ones too, so ask it for
@@ -101,7 +106,10 @@ Every option shown is required; each script takes optional ones too, so ask it f
 
 `parse_uspto.py` converts CML from the NRD and is not part of the normal path.
 `convert_udm_to_ord.py` converts a Pistoia Alliance UDM export to a dataset; see
-[its guide](scripts/convert_udm_to_ord_guide.md).
+[its guide](scripts/convert_udm_to_ord_guide.md). `convert_rxn.py` and
+`convert_reaction_smiles.py` import RXN files, RDfiles, and reaction SMILES as skeleton
+reactions and export a dataset's structures and roles back to them; see
+[the guide](../docs/guides/reaction_formats.rst).
 
 Deriving the query artifacts is separate, and runs in dependency order — projection
 first, then structures and pivots from it; see
