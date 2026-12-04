@@ -333,15 +333,34 @@ class TestApplyReactionUpdates:
         assert _submitter_ids(reaction) == ["submitted-1"]
         assert "SUBMITTER_REACTION_ID" in reaction.provenance.record_modified[0].details
 
-    def test_keep_submitter_ids_adds_a_different_value(self):
+    @pytest.mark.parametrize(
+        "existing",
+        [
+            reaction_pb2.ReactionIdentifier(
+                type="CUSTOM", details="SUBMITTER_REACTION_ID", value="earlier"
+            ),
+            reaction_pb2.ReactionIdentifier(
+                type="CUSTOM", details="lab notebook", value="submitted-1"
+            ),
+            reaction_pb2.ReactionIdentifier(
+                type="REACTION_TYPE",
+                details="SUBMITTER_REACTION_ID",
+                value="submitted-1",
+            ),
+        ],
+    )
+    def test_keep_submitter_ids_adds_beside_other_identifiers(self, existing):
         reaction = reaction_pb2.Reaction(reaction_id="submitted-1")
-        reaction.identifiers.add(
-            type="CUSTOM", details="SUBMITTER_REACTION_ID", value="earlier"
-        )
+        reaction.identifiers.append(existing)
         updates.apply_reaction_updates(
             reaction, new_id=_CANONICAL_ID, keep_submitter_ids=True
         )
-        assert _submitter_ids(reaction) == ["earlier", "submitted-1"]
+        assert list(reaction.identifiers) == [
+            existing,
+            reaction_pb2.ReactionIdentifier(
+                type="CUSTOM", details="SUBMITTER_REACTION_ID", value="submitted-1"
+            ),
+        ]
 
     @pytest.mark.parametrize(
         "reaction_id", ["", _CANONICAL_ID, _EDITOR_NEW_ID, _EDITOR_DUPLICATE_ID]
