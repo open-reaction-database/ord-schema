@@ -113,7 +113,7 @@ def test_valid_templating_names_with_primes_and_quotes(valid_reaction):
     ] == names
 
 
-def _generate_with_missing_optional(reaction):
+def _generate_with_missing_optional(reaction, missing=float("nan")):
     optional = reaction.inputs["optional"].components.add()
     optional.identifiers.add(type="SMILES", value="$opt_smiles$")
     optional.amount.mass.value = 1.0
@@ -122,9 +122,16 @@ def _generate_with_missing_optional(reaction):
         name="test",
         description="test",
         template_string=text_format.MessageToString(reaction),
-        df=pd.DataFrame({"opt_smiles": [float("nan"), "C"]}),
+        df=pd.DataFrame({"opt_smiles": [missing, "C"]}),
         validate=False,
     )
+
+
+@pytest.mark.parametrize("missing", ["", "  "])
+def test_blank_strings_count_as_missing(valid_reaction, missing):
+    dataset = _generate_with_missing_optional(valid_reaction, missing)
+    assert "optional" not in dataset.reactions[0].inputs
+    assert "optional" in dataset.reactions[1].inputs
 
 
 def test_missing_values_preserve_unmeasured_inputs(valid_reaction):
@@ -298,3 +305,358 @@ def test_example_submission_is_current():
         (example / "nielsen_fig1_dataset.pbtxt").read_text(), dataset_pb2.Dataset()
     )
     assert dataset == expected
+
+
+@pytest.fixture
+def kinetics_reaction(valid_reaction) -> reaction_pb2.Reaction:
+    """A valid reaction with a temperature setpoint and one outcome."""
+    valid_reaction.conditions.temperature.setpoint.value = 60
+    valid_reaction.conditions.temperature.setpoint.units = (
+        reaction_pb2.Temperature.CELSIUS
+    )
+    return valid_reaction
+
+
+_OUTCOME_TEMPLATE = """
+reaction_time: $time$
+analyses { key: "lc" value { type: LC } }
+products {
+  identifiers { type: SMILES value: "CC=O" }
+  measurements { analysis_key: "lc" type: YIELD percentage { value: $aldehyde$ } }
+}
+products {
+  identifiers { type: SMILES value: "CC(=O)O" }
+  measurements { analysis_key: "lc" type: YIELD percentage { value: $acid$ } }
+}
+"""
+
+
+def _outcome(time: str, aldehyde: str, acid: str) -> reaction_pb2.ReactionOutcome:
+    return text_format.Parse(
+        f"""
+        reaction_time {{ {time} }}
+        analyses {{ key: "lc" value {{ type: LC }} }}
+        products {{
+          identifiers {{ type: SMILES value: "CC=O" }}
+          measurements {{ analysis_key: "lc" type: YIELD {aldehyde} }}
+        }}
+        products {{
+          identifiers {{ type: SMILES value: "CC(=O)O" }}
+          measurements {{ analysis_key: "lc" type: YIELD {acid} }}
+        }}
+        """,
+        reaction_pb2.ReactionOutcome(),
+    )
+
+
+def test_add_submessages_outcomes(kinetics_reaction):
+    df = pd.DataFrame(
+        {
+            "time": ["5 min", "10±0.5 min", "1.5 h"],
+            "aldehyde": [12.5, 30.0, 61.0],
+            "$acid$": [0.0, 2.5, 8.0],
+        }
+    )
+    reaction = templating.add_submessages(
+        kinetics_reaction, "outcomes", _OUTCOME_TEMPLATE, df
+    )
+    expected = reaction_pb2.Reaction()
+    expected.CopyFrom(kinetics_reaction)
+    expected.outcomes.extend(
+        [
+            _outcome(
+                "value: 5 units: MINUTE",
+                "percentage { value: 12.5 }",
+                "percentage { value: 0 }",
+            ),
+            _outcome(
+                "value: 10 precision: 0.5 units: MINUTE",
+                "percentage { value: 30 }",
+                "percentage { value: 2.5 }",
+            ),
+            _outcome(
+                "value: 1.5 units: HOUR",
+                "percentage { value: 61 }",
+                "percentage { value: 8 }",
+            ),
+        ]
+    )
+    assert reaction == expected
+    validations.validate_message(reaction, raise_on_error=True)
+
+
+def test_add_submessages_appends_to_a_copy(kinetics_reaction):
+    original = reaction_pb2.Reaction()
+    original.CopyFrom(kinetics_reaction)
+    df = pd.DataFrame({"time": ["5 min"], "aldehyde": [12.5], "acid": [0.0]})
+    reaction = templating.add_submessages(
+        kinetics_reaction, "outcomes", _OUTCOME_TEMPLATE, df
+    )
+    assert kinetics_reaction == original
+    assert len(reaction.outcomes) == 2
+    assert reaction.outcomes[0] == original.outcomes[0]
+    assert reaction.outcomes[1].reaction_time == reaction_pb2.Time(
+        value=5, units=reaction_pb2.Time.MINUTE
+    )
+
+
+def test_add_submessages_null_removes_the_innermost_repeated_element(
+    kinetics_reaction,
+):
+    template = (
+        _OUTCOME_TEMPLATE
+        + """
+analyses {
+  key: "trace"
+  value { type: LC data { key: "csv" value { url: "$trace$" } } }
+}
+"""
+    )
+    df = pd.DataFrame(
+        {
+            "time": ["5 min", "10 min"],
+            "aldehyde": [12.5, 30.0],
+            "acid": [None, 2.5],
+            "trace": ["https://example.com/5.csv", None],
+        }
+    )
+    reaction = templating.add_submessages(kinetics_reaction, "outcomes", template, df)
+    _, first, second = reaction.outcomes
+    # The null acid yield takes its measurement with it; the product stays.
+    assert len(first.products) == 2
+    assert not first.products[1].measurements
+    assert len(second.products[1].measurements) == 1
+    # The null URL takes its Data entry with it; the analysis stays.
+    assert first.analyses["trace"].data["csv"].url == "https://example.com/5.csv"
+    assert "csv" not in second.analyses["trace"].data
+    assert second.analyses["trace"].type == reaction_pb2.Analysis.LC
+
+
+def test_add_submessages_observations(kinetics_reaction):
+    template = """
+    time { value: $minutes$ units: MINUTE }
+    comment: "$comment$"
+    image { url: "$image$" format: "png" }
+    """
+    df = pd.DataFrame(
+        {
+            "minutes": [0, 30],
+            # A quoted placeholder keeps a cell that looks like a value with units.
+            "comment": ['pale "yellow"', "5 min"],
+            "image": ["https://example.com/0.png", float("nan")],
+        }
+    )
+    reaction = templating.add_submessages(
+        kinetics_reaction, "observations", template, df
+    )
+    assert list(reaction.observations) == [
+        reaction_pb2.ReactionObservation(
+            time=reaction_pb2.Time(value=0, units=reaction_pb2.Time.MINUTE),
+            comment='pale "yellow"',
+            image=reaction_pb2.Data(url="https://example.com/0.png", format="png"),
+        ),
+        # A null with no repeated field around it clears the top-level field.
+        reaction_pb2.ReactionObservation(
+            time=reaction_pb2.Time(value=30, units=reaction_pb2.Time.MINUTE),
+            comment="5 min",
+        ),
+    ]
+
+
+def test_add_submessages_temperature_measurements(kinetics_reaction):
+    template = """
+    type: THERMOCOUPLE_INTERNAL
+    time: $time$
+    temperature: $temperature$
+    """
+    # U+2212 MINUS SIGN reads as a hyphen.
+    df = pd.DataFrame(
+        {"time": ["0 s", "30 s"], "temperature": ["\u22125 °C", "58.5 °C"]}
+    )
+    reaction = templating.add_submessages(
+        kinetics_reaction, "conditions.temperature.measurements", template, df
+    )
+    conditions = reaction.conditions.temperature
+    assert conditions.setpoint == kinetics_reaction.conditions.temperature.setpoint
+    measurement_type = reaction_pb2.TemperatureConditions.TemperatureMeasurement
+    assert list(conditions.measurements) == [
+        measurement_type(
+            type=measurement_type.THERMOCOUPLE_INTERNAL,
+            time=reaction_pb2.Time(value=0, units=reaction_pb2.Time.SECOND),
+            temperature=reaction_pb2.Temperature(
+                value=-5, units=reaction_pb2.Temperature.CELSIUS
+            ),
+        ),
+        measurement_type(
+            type=measurement_type.THERMOCOUPLE_INTERNAL,
+            time=reaction_pb2.Time(value=30, units=reaction_pb2.Time.SECOND),
+            temperature=reaction_pb2.Temperature(
+                value=58.5, units=reaction_pb2.Temperature.CELSIUS
+            ),
+        ),
+    ]
+
+
+def test_add_submessages_pressure_measurements(kinetics_reaction):
+    template = """
+    type: $type$
+    details: "$details$"
+    time: $time$
+    pressure { value: $bar$ units: BAR }
+    """
+    df = pd.DataFrame(
+        {
+            "type": ["PRESSURE_TRANSDUCER", "CUSTOM"],
+            "details": ["", "manometer"],
+            "time": ["1 h", "2 h"],
+            "bar": [2.5, 2.25],
+        }
+    )
+    reaction = templating.add_submessages(
+        kinetics_reaction, "conditions.pressure.measurements", template, df
+    )
+    measurement_type = reaction_pb2.PressureConditions.PressureMeasurement
+    assert list(reaction.conditions.pressure.measurements) == [
+        measurement_type(
+            type=measurement_type.PRESSURE_TRANSDUCER,
+            time=reaction_pb2.Time(value=1, units=reaction_pb2.Time.HOUR),
+            pressure=reaction_pb2.Pressure(value=2.5, units=reaction_pb2.Pressure.BAR),
+        ),
+        measurement_type(
+            type=measurement_type.CUSTOM,
+            details="manometer",
+            time=reaction_pb2.Time(value=2, units=reaction_pb2.Time.HOUR),
+            pressure=reaction_pb2.Pressure(value=2.25, units=reaction_pb2.Pressure.BAR),
+        ),
+    ]
+
+
+def test_generate_submessages_fills_any_message_type():
+    template = """
+    identifiers { type: SMILES value: "$smiles$" }
+    measurements { type: AREA float_value { value: $area$ } }
+    """
+    df = pd.DataFrame({"smiles": ["CC=O", "CC(=O)O"], "area": [1200.5, 88]})
+    products = templating.generate_submessages(
+        template, reaction_pb2.ProductCompound, df
+    )
+    assert [product.identifiers[0].value for product in products] == [
+        "CC=O",
+        "CC(=O)O",
+    ]
+    assert [product.measurements[0].float_value.value for product in products] == [
+        1200.5,
+        88,
+    ]
+
+
+@pytest.mark.parametrize("blank", [None, "", "  "])
+def test_generate_submessages_blank_strings_count_as_null(blank):
+    template = 'comment: "seen" image { url: "$image$" format: "png" }'
+    df = pd.DataFrame({"image": ["https://example.com/0.png", blank]})
+    observations = templating.generate_submessages(
+        template, reaction_pb2.ReactionObservation, df
+    )
+    assert observations[0].image.url == "https://example.com/0.png"
+    assert observations[1] == reaction_pb2.ReactionObservation(comment="seen")
+
+
+def test_generate_submessages_keeps_numeric_strings_as_numbers():
+    # A column mixing numbers and text is read as strings.
+    df = pd.DataFrame({"value": ["5", "1e2"]})
+    times = templating.generate_submessages(
+        "value: $value$ units: MINUTE", reaction_pb2.Time, df
+    )
+    assert [time.value for time in times] == [5, 100]
+
+
+def test_generate_dataset_reads_values_with_units(valid_reaction):
+    valid_reaction.outcomes[0].reaction_time.value = 1
+    template_string = text_format.MessageToString(valid_reaction)
+    template_string = template_string.replace(
+        "reaction_time {\n    value: 1.0\n  }", "reaction_time: $time$"
+    )
+    assert "$time$" in template_string
+    dataset = templating.generate_dataset(
+        name="test",
+        description="test",
+        template_string=template_string,
+        df=pd.DataFrame({"time": ["2 h", "30 min"]}),
+    )
+    assert [reaction.outcomes[0].reaction_time for reaction in dataset.reactions] == [
+        reaction_pb2.Time(value=2, units=reaction_pb2.Time.HOUR),
+        reaction_pb2.Time(value=30, units=reaction_pb2.Time.MINUTE),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("time", "match"),
+    [
+        ("5 furlongs", r"Row 1: \$time\$: cannot read '5 furlongs'.*unrecognized"),
+        ("1-2 h", r"Row 1: \$time\$: cannot read '1-2 h'.*range"),
+        ("5 m", r"Row 1: \$time\$: cannot read '5 m'.*forbidden"),
+        # Temperature units are not Time units.
+        ("25 °C", r"Row 1: Failed to parse ReactionOutcome.*CELSIUS"),
+        # A whole united message needs units.
+        ("5", r"Row 1: Failed to parse ReactionOutcome"),
+    ],
+)
+def test_add_submessages_bad_values_with_units(kinetics_reaction, time, match):
+    df = pd.DataFrame(
+        {"time": ["5 min", time], "aldehyde": [12.5, 30.0], "acid": [0.0, 2.5]}
+    )
+    with pytest.raises(ValueError, match=match):
+        templating.add_submessages(kinetics_reaction, "outcomes", _OUTCOME_TEMPLATE, df)
+
+
+def test_add_submessages_null_enum(kinetics_reaction):
+    template = "type: $type$ time { value: 1 units: HOUR }"
+    df = pd.DataFrame({"type": ["PRESSURE_TRANSDUCER", None]})
+    with pytest.raises(ValueError, match="Row 1: Failed to parse PressureMeasurement"):
+        templating.add_submessages(
+            kinetics_reaction, "conditions.pressure.measurements", template, df
+        )
+
+
+def test_add_submessages_missing_column(kinetics_reaction):
+    df = pd.DataFrame({"time": ["5 min"], "aldehyde": [12.5]})
+    with pytest.raises(ValueError, match=r"Placeholder \$acid\$ not found"):
+        templating.add_submessages(kinetics_reaction, "outcomes", _OUTCOME_TEMPLATE, df)
+
+
+@pytest.mark.parametrize(
+    ("field_path", "match"),
+    [
+        ("outcome", "^'outcome' is not a repeated message field of ord.Reaction$"),
+        ("reaction_id", "'reaction_id' is not a repeated message field"),
+        ("conditions", "'conditions' is not a repeated message field"),
+        ("inputs", "'inputs' is not a repeated message field"),
+        ("outcomes.products", "'outcomes' is not a singular message field of ord.R"),
+        ("conditions.temperature.setpoint", "'setpoint' is not a repeated message"),
+        ("conditions.stirring.measurements", "'measurements' is not a repeated"),
+        ("", "^'' is not a repeated message field of ord.Reaction$"),
+    ],
+)
+def test_add_submessages_bad_field_path(kinetics_reaction, field_path, match):
+    df = pd.DataFrame({"time": ["5 min"]})
+    with pytest.raises(ValueError, match=match):
+        templating.add_submessages(
+            kinetics_reaction, field_path, "time: $time$", df, validate=False
+        )
+
+
+def test_add_submessages_validation(kinetics_reaction):
+    template = (
+        "reaction_time { value: $minutes$ units: MINUTE } conversion { value: 5 }"
+    )
+    df = pd.DataFrame({"minutes": [5, -5]})
+    with pytest.raises(
+        ValueError,
+        match=r"Reaction with templated outcomes is not valid: .*outcomes\[2\]"
+        r"\.reaction_time: Field value of message Time must be non-negative",
+    ):
+        templating.add_submessages(kinetics_reaction, "outcomes", template, df)
+    reaction = templating.add_submessages(
+        kinetics_reaction, "outcomes", template, df, validate=False
+    )
+    assert reaction.outcomes[2].reaction_time.value == -5

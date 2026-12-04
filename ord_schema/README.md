@@ -40,7 +40,7 @@ flowchart TB
 | [`message_helpers.py`](message_helpers.py) | the general-purpose toolkit: building messages, single-message I/O, and the canonical SMILES a compound resolves to |
 | [`macros/`](macros/) | shorthand for the shapes people write repeatedly — solutions, workup steps |
 | [`units.py`](units.py) | parses `"1.25 mmol"` into the united message that means it |
-| [`templating.py`](templating.py) | enumerates a Dataset from one template reaction and a spreadsheet |
+| [`templating.py`](templating.py) | enumerates a Dataset from one template reaction and a spreadsheet, or repeated sub-messages (outcomes, observations, measurements) within one reaction |
 | [`resolvers.py`](resolvers.py) | turns a name or an identifier string into a structured message; calls external services |
 | [`validations.py`](validations.py) | what a message must satisfy to be publishable |
 | [`updates.py`](updates.py) | automated edits applied to a `Reaction` before it is stored |
@@ -90,6 +90,9 @@ python -m ord_schema.scripts.build_dataset --input_pattern='reactions/*.pbtxt' \
 
 python -m ord_schema.scripts.enumerate_dataset --template=... --spreadsheet=... \
     --name=... --description=... --output=dataset.pb.gz
+
+python -m ord_schema.scripts.enumerate_submessages --reaction=... --field=outcomes \
+    --template=... --spreadsheet=... --output=reaction.pbtxt
 
 python -m ord_schema.scripts.pb_to_parquet_dataset data/*/*.pb.gz --output=dataset.parquet
 
