@@ -406,7 +406,8 @@ def read_rxn_file(path: str | pathlib.Path) -> list[reaction_pb2.Reaction]:
     first_line = next((line for line in text.splitlines() if line.strip()), "")
     if first_line.startswith("$RXN"):
         try:
-            return [reaction_from_rxn_block(text)]
+            # RDKit wants the $RXN line first; blank lines above it are not part of it.
+            return [reaction_from_rxn_block(text[text.index(first_line) :])]
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
     if not first_line.startswith(("$RDFILE", "$RFMT")):
@@ -501,7 +502,7 @@ def write_rxn_file(
             reaction cannot be written.
     """
     path = pathlib.Path(path)
-    if path.suffix == ".rxn":
+    if path.suffix.lower() == ".rxn":
         if len(reactions) != 1:
             raise ValueError(
                 f"an RXN file holds one reaction, not {len(reactions)}; write an .rdf "

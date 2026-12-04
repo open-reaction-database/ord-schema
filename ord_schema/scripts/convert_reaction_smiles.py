@@ -30,10 +30,10 @@ so the reactions validate only once provenance is added (``--email``,
 
 **Export** writes one reaction SMILES per reaction, followed by a tab and the
 ``reaction_id`` when there is one. Only structures and reaction roles are written: a
-recorded ``REACTION_CXSMILES`` or ``REACTION_SMILES`` identifier as it stands, otherwise
-one generated from the components. Solvents and catalysts are written as agents beside
-reagents, and amounts, conditions, workups, measurements, provenance, notes, and
-components without a readable structure are lost.
+recorded ``REACTION_CXSMILES`` or ``REACTION_SMILES`` identifier, atom maps included,
+otherwise one generated from the components. Solvents and catalysts are written as
+agents beside reagents, and amounts, conditions, workups, measurements, provenance,
+notes, and components without a readable structure are lost.
 
 Example usage::
 
@@ -101,11 +101,9 @@ _WRITTEN_PRODUCT_ROLES = frozenset(
 )
 
 # An f: field in a CXSMILES extension: dot-joined fragment indices, groups separated by
-# commas. Fields after it start with a letter or a symbol, never a digit.
+# commas. Fields after it start with a letter or a symbol, never a digit. Atom labels
+# escape their commas, so ",f:" cannot occur inside one.
 _FRAGMENT_GROUPS_PATTERN = re.compile(r"(?:^|,)f:(\d+(?:\.\d+)*(?:,\d+(?:\.\d+)*)*)")
-# Extension fields whose content may hold an "f:" that is not a fragment group: atom
-# labels and values ($...$) and coordinates ((...)).
-_QUOTED_EXTENSION_PATTERN = re.compile(r"\$[^$]*\$|\([^)]*\)")
 
 
 # ---------------------------------------------------------------------------
@@ -124,8 +122,7 @@ def _fragment_groups(extension: str | None) -> list[list[int]]:
     """
     if not extension:
         return []
-    content = _QUOTED_EXTENSION_PATTERN.sub("", extension.strip().strip("|"))
-    match = _FRAGMENT_GROUPS_PATTERN.search(content)
+    match = _FRAGMENT_GROUPS_PATTERN.search(extension.strip().strip("|"))
     if not match:
         return []
     return [
@@ -358,7 +355,7 @@ def _split_line(line: str) -> tuple[str, str]:
         ValueError: If an extension block opens and never closes.
     """
     smiles, *tail = line.split(maxsplit=1)
-    rest = tail[0] if tail else ""
+    rest = tail[0].strip() if tail else ""
     if rest.startswith("|"):
         end = rest.find("|", 1)
         if end == -1:
@@ -445,9 +442,10 @@ def _count_unstructured(reaction: reaction_pb2.Reaction) -> int:
 def reaction_smiles_for_export(reaction: reaction_pb2.Reaction) -> str:
     """Returns the reaction SMILES a Reaction is exported as.
 
-    A recorded ``REACTION_CXSMILES``, then ``REACTION_SMILES``, wins as it stands, since
-    it can carry atom maps that generation cannot reconstruct; one RDKit cannot read is
-    passed over. Otherwise one is generated from the components by
+    A recorded ``REACTION_CXSMILES``, then ``REACTION_SMILES``, wins, since it can carry
+    atom maps that generation cannot reconstruct. It is trimmed to the SMILES and its
+    extension block, which keeps text RDKit reads as a name out of the line, and one
+    RDKit cannot read is passed over. Otherwise one is generated from the components by
     :func:`message_helpers.generate_reaction_smiles`: reactants, then reagents,
     solvents, and catalysts as agents, then products. Components without a readable
     structure are left out with a warning, as are amounts, conditions, and every other
@@ -468,10 +466,11 @@ def reaction_smiles_for_export(reaction: reaction_pb2.Reaction) -> str:
         reaction_pb2.ReactionIdentifier.REACTION_SMILES,
     ):
         for identifier in reaction.identifiers:
-            if identifier.type != identifier_type or not identifier.value:
+            if identifier.type != identifier_type or not identifier.value.strip():
                 continue
             try:
-                parse_reaction_smiles(identifier.value)
+                reaction_smiles, _ = _split_line(identifier.value)
+                parse_reaction_smiles(reaction_smiles)
             except ValueError as error:
                 logger.warning(
                     "%s: passing over an unreadable recorded reaction SMILES: %s",
@@ -479,7 +478,7 @@ def reaction_smiles_for_export(reaction: reaction_pb2.Reaction) -> str:
                     error,
                 )
                 continue
-            return identifier.value
+            return reaction_smiles
     unstructured = _count_unstructured(reaction)
     reaction_smiles = message_helpers.generate_reaction_smiles(
         reaction, allow_incomplete=True

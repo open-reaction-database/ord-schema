@@ -161,6 +161,21 @@ def test_write_reaction_smiles_reads_back():
     assert [Chem.MolToSmiles(mol) for mol in back.GetAgents()] == ["[Na+]", "[Cl-]"]
 
 
+def test_write_reaction_smiles_keeps_stereo_groups_on_their_atoms():
+    # Canonical output would write ethanol first, ahead of the stereocenter the
+    # extension indexes.
+    reaction = convert_reaction_smiles.parse_reaction_smiles(
+        "C[C@H](N)CC.OCC>>C[C@H](N)CC |&1:1|"
+    )
+    back = convert_reaction_smiles.parse_reaction_smiles(
+        convert_reaction_smiles.write_reaction_smiles(reaction)
+    )
+    assert [Chem.MolToCXSmiles(mol) for mol in back.GetReactants()] == [
+        "CC[C@H](C)N |&1:2|",
+        "CCO",
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Import
 # ---------------------------------------------------------------------------
@@ -200,6 +215,7 @@ def test_reaction_from_line_unmapped_leaves_is_mapped_unset():
         ("CC>>CO", "CC>>CO", ""),
         ("CC>>CO\tord-1", "CC>>CO", "ord-1"),
         ("CC>>CO  name with spaces", "CC>>CO", "name with spaces"),
+        ("CC>>CO\ttitle  \n", "CC>>CO", "title"),
         ("CC>>CO\tUS123\t[0012]\t2001", "CC>>CO", "US123\t[0012]\t2001"),
         ("C[C@H](O)CC>>CC |o1:1|", "C[C@H](O)CC>>CC |o1:1|", ""),
         ("C[C@H](O)CC>>CC |o1:1|\tid-2", "C[C@H](O)CC>>CC |o1:1|", "id-2"),
@@ -274,6 +290,19 @@ def test_reaction_smiles_for_export_prefers_recorded_cxsmiles():
         convert_reaction_smiles.reaction_smiles_for_export(reaction)
         == "[CH3:1]C>>[CH3:1]O |f:0|"
     )
+
+
+@pytest.mark.parametrize(
+    ("recorded", "exported"),
+    [
+        ("CC>>CO trailing name", "CC>>CO"),
+        (" C[C@H](O)CC>>CC |o1:1|\tname ", "C[C@H](O)CC>>CC |o1:1|"),
+    ],
+)
+def test_reaction_smiles_for_export_trims_recorded(recorded, exported):
+    reaction = reaction_pb2.Reaction()
+    reaction.identifiers.add(type="REACTION_CXSMILES", value=recorded)
+    assert convert_reaction_smiles.reaction_smiles_for_export(reaction) == exported
 
 
 def test_reaction_smiles_for_export_passes_over_unreadable(caplog):

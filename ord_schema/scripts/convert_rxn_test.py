@@ -212,6 +212,16 @@ def test_read_rxn_file_rxn():
     assert not reaction.HasField("provenance")
 
 
+def test_read_rxn_file_rxn_after_blank_lines(tmp_path):
+    path = tmp_path / "padded.rxn"
+    path.write_text("\n  \n" + ESTERIFICATION_RXN.read_text())
+    (reaction,) = convert_rxn.read_rxn_file(path)
+    assert _structures(reaction) == ESTERIFICATION_STRUCTURES
+    assert _identifiers(reaction, convert_rxn.NAME_DETAILS) == [
+        "Fischer esterification"
+    ]
+
+
 def test_read_rxn_file_rdfile_maps_data():
     esterification, amide = convert_rxn.read_rxn_file(REACTIONS_RDF)
     assert _structures(esterification) == ESTERIFICATION_STRUCTURES
@@ -379,10 +389,12 @@ def test_rxn_block_from_reaction_raises_without_structures():
         convert_rxn.rxn_block_from_reaction(reaction_pb2.Reaction())
 
 
-def test_write_rxn_file_single(tmp_path):
+@pytest.mark.parametrize("name", ["out.rxn", "OUT.RXN"])
+def test_write_rxn_file_single(tmp_path, name):
     reaction = convert_rxn.reaction_from_rxn_block(ESTERIFICATION_RXN.read_text())
-    path = tmp_path / "out.rxn"
+    path = tmp_path / name
     assert convert_rxn.write_rxn_file([reaction], path) == 1
+    assert path.read_text().startswith("$RXN\n")
     (back,) = convert_rxn.read_rxn_file(path)
     assert _structures(back) == ESTERIFICATION_STRUCTURES
 
