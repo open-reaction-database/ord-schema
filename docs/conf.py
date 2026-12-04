@@ -28,6 +28,7 @@ author = "Open Reaction Database Project Authors"
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
 extensions = [
+    "sphinx.ext.extlinks",
     "sphinx.ext.napoleon",
     "sphinx_reredirects",
     "sphinx_tabs.tabs",
@@ -36,6 +37,11 @@ extensions = [
 # A docstring's Attributes section renders as fields of its class, since autodoc already
 # gives each attribute an entry of its own and two entries for one name collide.
 napoleon_use_ivar = True
+
+# :pr:`123` links to that ord-schema pull request.
+extlinks = {
+    "pr": ("https://github.com/open-reaction-database/ord-schema/pull/%s", "#%s"),
+}
 
 # Retired pages redirect to where their content lives. Targets are relative to the
 # redirecting page.
