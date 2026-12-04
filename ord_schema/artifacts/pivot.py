@@ -395,21 +395,27 @@ def element_expression(dtype: pa.DataType, source: str) -> str:
     where the size comes down: the lists a build already unnested into their own levels
     would otherwise be carried again on every row above them.
 
+    A kept struct is rebuilt only where the source holds one. A struct literal is never
+    NULL, even when every field in it is, so rebuilding an unset sub-message would turn
+    it into a struct of NULLs and ``is_null`` would answer differently here than on the
+    projection.
+
     Args:
         dtype: The pruned element type, as ``RepeatedLevel.element_type`` gives it.
         source: The DuckDB expression bound to the element.
 
     Returns:
-        A struct literal holding each kept field, recursing into kept structs.
+        A struct literal holding each kept field, recursing into kept structs, each of
+        which is NULL wherever the source's is.
     """
     parts = []
     for field in dtype:
         reached = f"{source}.{field.name}"
-        value = (
-            element_expression(field.type, reached)
-            if pa.types.is_struct(field.type)
-            else reached
-        )
+        if pa.types.is_struct(field.type):
+            rebuilt = element_expression(field.type, reached)
+            value = f"CASE WHEN {reached} IS NULL THEN NULL ELSE {rebuilt} END"
+        else:
+            value = reached
         parts.append(f"'{field.name}': {value}")
     return "{" + ", ".join(parts) + "}"
 
