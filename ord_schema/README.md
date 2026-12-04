@@ -94,6 +94,9 @@ python -m ord_schema.scripts.enumerate_dataset --template=... --spreadsheet=... 
 python -m ord_schema.scripts.pb_to_parquet_dataset data/*/*.pb.gz --output=dataset.parquet
 
 python -m ord_schema.scripts.convert_udm_to_ord --input=export.xml
+
+python -m ord_schema.scripts.convert_cml import --input=reactions.cml --output=dataset.pbtxt
+python -m ord_schema.scripts.convert_cml export --input=dataset.pbtxt --output=reactions.cml
 ```
 
 Every option shown is required; each script takes optional ones too, so ask it for
@@ -101,7 +104,9 @@ Every option shown is required; each script takes optional ones too, so ask it f
 
 `parse_uspto.py` converts CML from the NRD and is not part of the normal path.
 `convert_udm_to_ord.py` converts a Pistoia Alliance UDM export to a dataset; see
-[its guide](scripts/convert_udm_to_ord_guide.md).
+[its guide](scripts/convert_udm_to_ord_guide.md). `convert_cml.py` reads CMLReact
+into a dataset and writes a dataset back out as CMLReact; see
+[its guide](scripts/convert_cml_guide.md).
 
 Deriving the query artifacts is separate, and runs in dependency order — projection
 first, then structures and pivots from it; see
