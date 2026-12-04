@@ -110,8 +110,9 @@ def test_the_covered_paths_are_the_structure_bearing_ones():
 
 
 def test_a_path_is_read_from_the_level_it_ranges_within():
-    # Three of the four name a repeated level of their own; the authentic standard is
-    # one compound per measurement, so it is reached through the remainder.
+    # Three of the five name a repeated level of their own; the authentic standard and
+    # the in-situ species' compound are one compound per element, so they are reached
+    # through the remainder.
     level, remainder = occurrences.PATHS["inputs.components"]
     assert (level.path, remainder) == ("inputs.components", ())
     level, remainder = occurrences.PATHS[
@@ -121,6 +122,8 @@ def test_a_path_is_read_from_the_level_it_ranges_within():
         "outcomes.products.measurements",
         ("authentic_standard",),
     )
+    level, remainder = occurrences.PATHS["in_situ_species.compound"]
+    assert (level.path, remainder) == ("in_situ_species", ("compound",))
 
 
 # Derivation

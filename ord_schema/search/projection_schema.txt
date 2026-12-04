@@ -542,6 +542,65 @@ provenance: STRUCT
     format: VARCHAR
   is_mined: BOOLEAN
 reaction_id: VARCHAR
+in_situ_species: LIST<STRUCT>
+  type: VARCHAR  (UNSPECIFIED | CUSTOM | ACTIVE_CATALYST | ACTIVE_REAGENT | INTERMEDIATE)
+  details: VARCHAR
+  compound: STRUCT
+    smiles: VARCHAR
+    identifiers: LIST<STRUCT>
+      type: VARCHAR  (UNSPECIFIED | CUSTOM | SMILES | INCHI | MOLBLOCK | IUPAC_NAME | NAME | CAS_NUMBER | PUBCHEM_CID | CHEMSPIDER_ID | CXSMILES | INCHI_KEY | XYZ | UNIPROT_ID | PDB_ID | AMINO_ACID_SEQUENCE | HELM | MDL)
+      details: VARCHAR
+      value: VARCHAR
+    amount: STRUCT
+      mass_grams: DOUBLE
+      mass_precision_grams: DOUBLE
+      moles_moles: DOUBLE
+      moles_precision_moles: DOUBLE
+      volume_liters: DOUBLE
+      volume_precision_liters: DOUBLE
+      unmeasured: STRUCT
+        type: VARCHAR  (UNSPECIFIED | CUSTOM | SATURATED | CATALYTIC | TITRATED)
+        details: VARCHAR
+      volume_includes_solutes: BOOLEAN
+    reaction_role: VARCHAR  (UNSPECIFIED | REACTANT | REAGENT | SOLVENT | CATALYST | WORKUP | INTERNAL_STANDARD | AUTHENTIC_STANDARD | PRODUCT | BYPRODUCT | SIDE_PRODUCT)
+    is_limiting: BOOLEAN
+    preparations: LIST<STRUCT>
+      type: VARCHAR  (UNSPECIFIED | CUSTOM | NONE | REPURIFIED | SPARGED | DRIED | SYNTHESIZED)
+      details: VARCHAR
+      reaction_id: VARCHAR
+    source: STRUCT
+      vendor: VARCHAR
+      catalog_id: VARCHAR
+      lot: VARCHAR
+    features: MAP<VARCHAR, STRUCT>
+      float_value: FLOAT
+      integer_value: INTEGER
+      bytes_value: BLOB
+      string_value: VARCHAR
+      url: VARCHAR
+      description: VARCHAR
+      format: VARCHAR
+    analyses: MAP<VARCHAR, STRUCT>
+      type: VARCHAR  (UNSPECIFIED | CUSTOM | LC | GC | IR | NMR_1H | NMR_13C | NMR_OTHER | MP | UV | TLC | MS | HRMS | MSMS | WEIGHT | LCMS | GCMS | ELSD | CD | SFC | EPR | XRD | RAMAN | ED | OPTICAL_ROTATION | CAD)
+      details: VARCHAR
+      chmo_id: INTEGER
+      is_of_isolated_species: BOOLEAN
+      data: MAP<VARCHAR, STRUCT>
+        float_value: FLOAT
+        integer_value: INTEGER
+        bytes_value: BLOB
+        string_value: VARCHAR
+        url: VARCHAR
+        description: VARCHAR
+        format: VARCHAR
+      instrument_manufacturer: VARCHAR
+      instrument_last_calibrated: STRUCT
+        timestamp: DATE
+        utc_offset_minutes: SMALLINT
+    texture: STRUCT
+      type: VARCHAR  (UNSPECIFIED | CUSTOM | POWDER | CRYSTAL | OIL | AMORPHOUS_SOLID | FOAM | WAX | SEMI_SOLID | SOLID | LIQUID | GAS)
+      details: VARCHAR
+  is_observed: BOOLEAN
 dataset_id: VARCHAR
 first_commit: STRUCT
   sha: VARCHAR

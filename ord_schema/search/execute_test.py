@@ -125,8 +125,9 @@ def corpus_dir(tmp_path_factory) -> pathlib.Path:
 def deep_root(tmp_path_factory) -> pathlib.Path:
     """Sources, projections, and structures holding a structure at every indexed path.
 
-    A workup's components and a product measurement's authentic standard are reached by
-    the longest traversals the index generates, and the main fixture has neither, so
+    A workup's components, a product measurement's authentic standard, and an in-situ
+    species' compound are reached by the longest traversals the index generates, and
+    the main fixture has none of them, so
     every assertion about them would otherwise compare nothing to nothing. The inputs
     and the products carry structures too, which is what lets a query at one deep path
     assert that a structure living at another is not found there.
@@ -143,6 +144,8 @@ def deep_root(tmp_path_factory) -> pathlib.Path:
     product.identifiers.add(type="SMILES", value="Cc1ccccc1")
     standard = product.measurements.add(analysis_key="nmr").authentic_standard
     standard.identifiers.add(type="SMILES", value="c1ccccc1")
+    species = reaction.in_situ_species.add(type="ACTIVE_CATALYST")
+    species.compound.identifiers.add(type="SMILES", value="[Pd]")
     shallow = reaction_pb2.Reaction(reaction_id="ord-cc02")
     _component(shallow.inputs["in"], "CCO", _ROLE.REACTANT)
     root = tmp_path_factory.mktemp("deep")
@@ -2868,13 +2871,16 @@ def test_checking_a_corpus_the_index_refuses_fails_the_check(corpus_dir, tmp_pat
         # An authentic standard: the deepest path, reached by flattening twice.
         ("outcomes.products.measurements.authentic_standard", "c1ccccc1", {"ord-cc01"}),
         ("outcomes.products.measurements.authentic_standard", "CCO", set()),
+        # An in-situ species: one compound per element of a reaction-level list.
+        ("in_situ_species.compound", "[Pd]", {"ord-cc01"}),
+        ("in_situ_species.compound", "CCO", set()),
     ],
 )
 def test_the_index_reaches_the_deep_paths_the_projection_does(
     deep_corpus, path, smarts, expected
 ):
-    # Four paths are indexed and the main fixture holds structures at two of them, so
-    # the other two are asserted here: the same query, routed and declined, over a
+    # Five paths are indexed and the main fixture holds structures at two of them, so
+    # the other three are asserted here: the same query, routed and declined, over a
     # corpus that actually has something at each.
     where = {"op": "substructure", "path": "smiles", "smarts": smarts}
     body = {"where": {"op": "exists", "path": path, "where": where}}
@@ -2904,6 +2910,9 @@ def test_the_index_reaches_the_deep_paths_the_projection_does(
             "outcomes.products.measurements.authentic_standard",
             {"ord-cc01", "ord-cc02"},
         ),
+        # ord-cc01 records a palladium species and ord-cc02 none, so neither has
+        # pyridine there.
+        ("in_situ_species.compound", {"ord-cc01", "ord-cc02"}),
         # The level both reactions do record, so the same negation over a level that is
         # there says the same thing on either path.
         ("inputs.components", {"ord-cc01", "ord-cc02"}),
@@ -3198,6 +3207,7 @@ def test_a_path_the_index_does_not_cover_is_left_to_the_projection(
 def test_the_indexed_paths_are_the_ones_a_structure_can_sit_at():
     # Derived from the projection schema, through the artifact's own walk of it.
     assert sorted(execute.INDEXED_PATHS) == [
+        "in_situ_species.compound",
         "inputs.components",
         "outcomes.products",
         "outcomes.products.measurements.authentic_standard",
@@ -4613,13 +4623,15 @@ def test_reactions_order_by_the_day_they_were_created(created_corpus):
 
 
 # The levels the occurrence index's paths range within: three are indexed paths of
-# their own, and the authentic standard is one compound per measurement, so its rows
-# come from the measurements' pivot.
+# their own, and the authentic standard and the in-situ species' compound are one
+# compound per element, so their rows come from the measurements' and the species'
+# pivots.
 _OCCURRENCE_LEVELS = (
     "inputs.components",
     "workups.input.components",
     "outcomes.products",
     "outcomes.products.measurements",
+    "in_situ_species",
 )
 
 
