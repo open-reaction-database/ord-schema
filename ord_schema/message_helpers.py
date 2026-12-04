@@ -13,6 +13,7 @@
 # limitations under the License.
 """Helper functions for constructing Protocol Buffer messages."""
 
+import collections
 import contextlib
 import enum
 import functools
@@ -1412,25 +1413,221 @@ def create_message(message_name: str) -> ord_schema.Message:
 
 
 def messages_to_dataframe(
-    messages: Iterable[ord_schema.Message], drop_constant_columns: bool = False
+    messages: Iterable[ord_schema.Message],
+    drop_constant_columns: bool = False,
+    *,
+    ignore_missing: bool = False,
+    min_constant_fraction: float = 1.0,
 ) -> pd.DataFrame:
     """Converts a list of protos to a pandas DataFrame.
+
+    To keep the values of the dropped columns, leave ``drop_constant_columns`` off
+    and call ``split_constant_columns`` on the result.
 
     Args:
         messages: List of protos.
         drop_constant_columns: Whether to drop columns that have the same value
-            for all rows.
+            for all rows. A missing value counts as a value of its own unless
+            ``ignore_missing`` is set.
+        ignore_missing: With ``drop_constant_columns``, also drop columns that hold
+            one value wherever they are set. See ``split_constant_columns``.
+        min_constant_fraction: With ``drop_constant_columns``, also drop columns
+            whose most common value fills at least this fraction of the compared
+            values. See ``split_constant_columns``.
 
     Returns:
         DataFrame.
+
+    Raises:
+        ValueError: If ``ignore_missing`` or ``min_constant_fraction`` is set
+            without ``drop_constant_columns``, or ``min_constant_fraction`` is not
+            above 0.5 and at most 1.
     """
+    if not drop_constant_columns and (ignore_missing or min_constant_fraction != 1.0):
+        raise ValueError(
+            "ignore_missing and min_constant_fraction require drop_constant_columns"
+        )
     rows = [message_to_row(message) for message in messages]
     df = pd.DataFrame(rows)
     if drop_constant_columns:
-        drop = [column for column in df.columns if len(df[column].unique()) == 1]
-        for column in drop:
-            del df[column]
+        df, _ = split_constant_columns(
+            df,
+            ignore_missing=ignore_missing,
+            min_constant_fraction=min_constant_fraction,
+        )
     return df
+
+
+def split_constant_columns(
+    df: pd.DataFrame,
+    *,
+    ignore_missing: bool = False,
+    min_constant_fraction: float = 1.0,
+) -> tuple[pd.DataFrame, dict[Any, Any]]:
+    """Separates the columns of a DataFrame that hold one value, keeping that value.
+
+    By default a column is constant only when every row holds the same value, and a
+    missing value counts as a value of its own, so a column that some rows leave
+    empty is varying. This is the rule ``drop_constant_columns`` applies in
+    ``messages_to_dataframe``. A column with no rows is never constant.
+
+    Args:
+        df: DataFrame to split, such as one from ``messages_to_dataframe``.
+        ignore_missing: If True, leave missing values out of the comparison, so a
+            column that holds one value wherever it is set is constant. A column
+            with no value set in any row is constant too.
+        min_constant_fraction: The fraction of the compared values that the most
+            common value must fill for its column to be constant. Below 1, a column
+            is dropped along with its rarer values, and its entry in the returned
+            constants is its most common value, which some rows do not hold.
+
+    Returns:
+        A tuple of ``df`` without its constant columns, and a dict mapping each
+        constant column to its value, in column order.
+
+    Raises:
+        ValueError: If ``min_constant_fraction`` is not above 0.5 and at most 1.
+    """
+    # Above one half, the most common value is a strict majority, so it is unique.
+    if not 0.5 < min_constant_fraction <= 1.0:
+        raise ValueError(
+            "min_constant_fraction must be above 0.5 and at most 1: "
+            f"{min_constant_fraction}"
+        )
+    constants: dict[Any, Any] = {}
+    for column in df.columns:
+        values = df[column]
+        counts = values.value_counts(dropna=ignore_missing, sort=False)
+        if counts.empty:
+            if ignore_missing and len(values):
+                # Every row is missing.
+                constants[column] = values.iloc[0]
+            continue
+        if counts.max() / counts.sum() >= min_constant_fraction:
+            constants[column] = counts.idxmax()
+    return df.drop(columns=list(constants)), constants
+
+
+# The columns message_to_row writes for an input component, such as
+# inputs["Aryl Halide"].components[0].identifiers[0].value. The key is matched
+# lazily because the rest of the column can hold map keys of its own.
+_INPUT_COMPONENT_COLUMN = re.compile(
+    r'^inputs\["(?P<key>.*?)"\]\.components\[(?P<index>\d+)\](?P<rest>\..*)$'
+)
+
+
+def suggest_column_names(
+    df: pd.DataFrame, reactions: Iterable[reaction_pb2.Reaction]
+) -> dict[str, str]:
+    """Suggests names for the input component columns of a dataset's Reactions.
+
+    Meant for a DataFrame of one dataset's Reactions with its constant columns
+    dropped. When an input has one component among the columns, its columns are
+    named for the component's reaction role, without the input key and component
+    index: ``inputs["Aryl Halide"].components[0].identifiers[0].value`` becomes
+    ``reactant.identifiers[0].value``. Components that share a role are numbered
+    in order of input key, as ``reactant_1`` and ``reactant_2``.
+
+    A component keeps its column names when its input has other components among
+    the columns; when its role is unset, UNSPECIFIED, or differs between the
+    reactions that have it; or when a suggested name would match another column's.
+    The names are not meant to be compared across datasets, since the numbering and
+    which inputs qualify both depend on what a dataset varies.
+
+    Args:
+        df: DataFrame from ``messages_to_dataframe`` over ``reactions``.
+        reactions: The reactions ``df`` was built from. Roles are read from these,
+            since a role that every reaction shares is constant and its column may
+            have been dropped from ``df``.
+
+    Returns:
+        Dict mapping each column to rename to its suggested name, in column order.
+        Apply it with ``df.rename(columns=names)``, and keep it as the record of
+        which field each renamed column holds.
+    """
+    parsed: dict[str, tuple[str, int, str]] = {}
+    component_indices: dict[str, set[int]] = {}
+    for column in df.columns:
+        if not isinstance(column, str):
+            continue
+        match = _INPUT_COMPONENT_COLUMN.match(column)
+        if match is None:
+            continue
+        key, index = match["key"], int(match["index"])
+        parsed[column] = (key, index, match["rest"])
+        component_indices.setdefault(key, set()).add(index)
+    # Numbered in input key order: input map order, and column order with it,
+    # differs between processes.
+    candidates = sorted(
+        (key, index)
+        for key, indices in component_indices.items()
+        if len(indices) == 1
+        for index in indices
+    )
+    if not candidates:
+        return {}
+    roles = _constant_roles(reactions, candidates)
+    role_counts = collections.Counter(roles.values())
+    role_numbers: collections.Counter[str] = collections.Counter()
+    labels: dict[tuple[str, int], str] = {}
+    for component, role in roles.items():
+        if role_counts[role] == 1:
+            labels[component] = role
+        else:
+            role_numbers[role] += 1
+            labels[component] = f"{role}_{role_numbers[role]}"
+    names = {
+        column: labels[key, index] + rest
+        for column, (key, index, rest) in parsed.items()
+        if (key, index) in labels
+    }
+    # Renaming onto a name another column has would duplicate it, so every column
+    # involved keeps its original name.
+    while True:
+        name_counts = collections.Counter(
+            names.get(column, column) for column in df.columns
+        )
+        clashes = [column for column, name in names.items() if name_counts[name] > 1]
+        if not clashes:
+            return names
+        for column in clashes:
+            del names[column]
+
+
+def _constant_roles(
+    reactions: Iterable[reaction_pb2.Reaction], components: Sequence[tuple[str, int]]
+) -> dict[tuple[str, int], str]:
+    """Finds the input components whose reaction role is the same in every reaction.
+
+    Args:
+        reactions: Reactions to read.
+        components: Input key and component index of each component to check.
+
+    Returns:
+        Dict mapping each component, in the order given, to its lowercase role.
+        A component is left out when its role is UNSPECIFIED or differs between the
+        reactions that have it, or when no reaction has it.
+    """
+    values: dict[tuple[str, int], set[int]] = {
+        component: set() for component in components
+    }
+    for reaction in reactions:
+        for key, index in components:
+            # Indexing a message map adds the key, so check for it first.
+            if key not in reaction.inputs:
+                continue
+            input_components = reaction.inputs[key].components
+            if index < len(input_components):
+                values[key, index].add(input_components[index].reaction_role)
+    roles = {}
+    for component, component_values in values.items():
+        if len(component_values) != 1:
+            continue
+        (role,) = component_values
+        if role == reaction_pb2.ReactionRole.UNSPECIFIED:
+            continue
+        roles[component] = reaction_pb2.ReactionRole.ReactionRoleType.Name(role).lower()
+    return roles
 
 
 def message_to_row(
