@@ -32,8 +32,8 @@ _DATASET_ID_RE = re.compile("^ord_dataset-[0-9a-f]{32}$")
 _EDITOR_NEW_ID_RE = re.compile("^[0-9a-f]{32}$")
 _EDITOR_DUPLICATE_ID_RE = re.compile("^duplicate-.*[-_][0-9a-f]{32}$")
 
-# ``ReactionIdentifier.details`` of the CUSTOM identifier that keeps a submitter's
-# replaced reaction_id.
+# ``ReactionIdentifier.details`` of the CUSTOM identifier that keeps a replaced
+# reaction_id as it was submitted.
 SUBMITTED_REACTION_ID_DETAILS = "SUBMITTED_REACTION_ID"
 
 
@@ -114,8 +114,8 @@ def is_editor_placeholder_id(reaction_id: str) -> bool:
     )
 
 
-def _keep_submitter_reaction_id(reaction: reaction_pb2.Reaction) -> bool:
-    """Records the reaction's current reaction_id as a submitter identifier.
+def _keep_submitted_reaction_id(reaction: reaction_pb2.Reaction) -> bool:
+    """Records the reaction's current reaction_id as a ``CUSTOM`` reaction identifier.
 
     The identifier is ``CUSTOM`` with ``details`` set to
     ``SUBMITTED_REACTION_ID_DETAILS``, and is not added again when an identical one
@@ -125,8 +125,8 @@ def _keep_submitter_reaction_id(reaction: reaction_pb2.Reaction) -> bool:
         reaction: Reaction message whose reaction_id is about to be replaced.
 
     Returns:
-        True if the reaction_id is a submitter ID, whether added now or already
-        present as an identifier.
+        True if the reaction_id is kept, whether added now or already present as
+        an identifier.
     """
     old_id = reaction.reaction_id
     if (
@@ -152,7 +152,7 @@ def apply_reaction_updates(
     reaction: reaction_pb2.Reaction,
     *,
     new_id: str | None,
-    keep_submitter_ids: bool = False,
+    keep_submitted_ids: bool = False,
 ) -> bool:
     """Applies per-reaction updates in place using a pre-computed reaction ID.
 
@@ -164,7 +164,7 @@ def apply_reaction_updates(
         reaction: Reaction message to mutate.
         new_id: Pre-computed reaction_id to assign, or ``None`` to leave the
             existing ID untouched.
-        keep_submitter_ids: If True, a non-empty, non-canonical reaction_id
+        keep_submitted_ids: If True, a non-empty, non-canonical reaction_id
             replaced by ``new_id`` is kept as a ``CUSTOM`` reaction identifier
             with ``details`` set to ``SUBMITTED_REACTION_ID_DETAILS``, unless
             ``is_editor_placeholder_id`` matches it.
@@ -173,10 +173,10 @@ def apply_reaction_updates(
         True if the reaction was modified.
     """
     modified = False
-    kept_submitter_id = False
+    kept_submitted_id = False
     if new_id is not None:
-        if keep_submitter_ids:
-            kept_submitter_id = _keep_submitter_reaction_id(reaction)
+        if keep_submitted_ids:
+            kept_submitted_id = _keep_submitted_reaction_id(reaction)
         reaction.reaction_id = new_id
         modified = True
     if modified:
@@ -187,7 +187,7 @@ def apply_reaction_updates(
         event.person.username = _USERNAME
         event.person.email = _EMAIL
         event.details = "Automatic updates from the submission pipeline."
-        if kept_submitter_id:
+        if kept_submitted_id:
             event.details += (
                 " The replaced reaction_id is kept as a"
                 f" {SUBMITTED_REACTION_ID_DETAILS} identifier."
@@ -214,7 +214,7 @@ def apply_cross_reference_substitutions(
 
 
 def update_dataset(
-    dataset: dataset_pb2.Dataset, *, keep_submitter_ids: bool = False
+    dataset: dataset_pb2.Dataset, *, keep_submitted_ids: bool = False
 ) -> None:
     """Updates a Dataset message.
 
@@ -222,13 +222,13 @@ def update_dataset(
       * Sets dataset_id if not already canonical.
       * Sets reaction_id on each Reaction if not already canonical, and
         appends a record_modified provenance event for any modified Reaction.
-      * With ``keep_submitter_ids``, keeps each replaced submitter reaction_id
-        as a reaction identifier (see ``apply_reaction_updates``).
+      * With ``keep_submitted_ids``, keeps each replaced reaction_id as a
+        reaction identifier (see ``apply_reaction_updates``).
       * Rewrites reaction_id cross-references between Reactions in the dataset.
 
     Args:
         dataset: dataset_pb2.Dataset message.
-        keep_submitter_ids: Passed to ``apply_reaction_updates``.
+        keep_submitted_ids: Passed to ``apply_reaction_updates``.
 
     Raises:
         KeyError: if the dataset has not been validated and there exists a
@@ -241,7 +241,7 @@ def update_dataset(
     )
     for reaction, new_id in zip(dataset.reactions, new_ids, strict=True):
         apply_reaction_updates(
-            reaction, new_id=new_id, keep_submitter_ids=keep_submitter_ids
+            reaction, new_id=new_id, keep_submitted_ids=keep_submitted_ids
         )
     for reaction in dataset.reactions:
         apply_cross_reference_substitutions(reaction, id_substitutions)
@@ -252,7 +252,7 @@ def update_parquet_dataset(
     output_path: str | os.PathLike[str],
     *,
     dataset_id: str,
-    keep_submitter_ids: bool = False,
+    keep_submitted_ids: bool = False,
 ) -> None:
     """Applies ``update_dataset`` to Parquet ``input_path``, writing to ``output_path``.
 
@@ -273,7 +273,7 @@ def update_parquet_dataset(
         input_path: Path to the input Parquet dataset.
         output_path: Path to write the updated Parquet dataset to.
         dataset_id: Resolved dataset_id to write into the output footer.
-        keep_submitter_ids: Passed to ``apply_reaction_updates``.
+        keep_submitted_ids: Passed to ``apply_reaction_updates``.
     """
     header = parquet.DatasetView(input_path)
     new_ids, id_substitutions = assign_id_substitutions(
@@ -288,7 +288,7 @@ def update_parquet_dataset(
         reactions = parquet.DatasetView(input_path).reactions
         for reaction, new_id in zip(reactions, new_ids, strict=True):
             apply_reaction_updates(
-                reaction, new_id=new_id, keep_submitter_ids=keep_submitter_ids
+                reaction, new_id=new_id, keep_submitted_ids=keep_submitted_ids
             )
             apply_cross_reference_substitutions(reaction, id_substitutions)
             writer.write(reaction)
