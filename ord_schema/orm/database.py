@@ -1220,21 +1220,22 @@ def _link_pending_rows(
     structure_key: str,
     shard_sql: str,
     params: dict[str, Any],
-) -> tuple[int, int]:
+) -> int:
     """Links one dataset's rows pending a link to their RDKit structures.
 
     A row is pending when ``linked_column`` differs from ``value_column``: it was never
     linked, or a rederive changed its SMILES and left the old link in place. Each such
     row whose SMILES has a structure is pointed at it, recording the SMILES the link was
-    made from. A row still pending after that has a SMILES with no structure -- RDKit
-    cannot parse it, or ``_update_rdkit_mols`` skips it -- so any old link it holds is
-    cleared rather than left to keep the row searchable under a structure its source no
-    longer supports. Clearing ``linked_column`` too keeps it pending, so a later pass
-    retries it like a row never linked.
+    made from. A pending row whose SMILES has no structure -- RDKit cannot parse it, or
+    ``_update_rdkit_mols`` skips it -- has any old link cleared rather than left to keep
+    it searchable under a structure its source no longer supports. Clearing
+    ``linked_column`` too keeps it pending, so a later pass retries it like a row never
+    linked.
 
-    Both statements scope to the dataset through ``scoped_ids`` in a MATERIALIZED CTE
-    carrying no link predicate; see ``_link_mol_ids``. Table and column arguments are
-    trusted literals from ``update_rdkit_ids`` (never user input).
+    One statement scopes to the dataset through ``scoped_ids`` in a MATERIALIZED CTE
+    carrying no link predicate (see ``_link_mol_ids``), then links and clears together,
+    so the scoping runs once. Table and column arguments are trusted literals from
+    ``update_rdkit_ids`` (never user input).
 
     Args:
         session: Active SQLAlchemy session.
@@ -1254,38 +1255,37 @@ def _link_pending_rows(
         params: Bind parameters for ``scoped_ids`` and ``shard_sql``.
 
     Returns:
-        ``(linked, cleared)`` row counts.
+        The number of rows linked or cleared.
     """
-    linked_value = f"{derived_table}.{linked_column}"
-    pending = f"{linked_value} IS DISTINCT FROM {derived_table}.{value_column}"
-    linked = session.execute(
+    result = session.execute(
         text(f"""
-            WITH scoped AS MATERIALIZED ({scoped_ids})
+            WITH scoped AS MATERIALIZED ({scoped_ids}),
+            changes AS MATERIALIZED (
+                -- Both NULL when the SMILES has no structure. A row never linked
+                -- then has nothing to change, so it is left out rather than
+                -- rewritten on every pass.
+                SELECT {derived_table}.{derived_id_column} AS id,
+                    {structure_table}.id AS link,
+                    {structure_table}.{structure_key} AS linked
+                FROM {derived_table}
+                JOIN scoped ON scoped.id = {derived_table}.{derived_id_column}
+                LEFT JOIN {structure_table}
+                    ON {structure_table}.{structure_key}
+                        = {derived_table}.{value_column}
+                WHERE {derived_table}.{linked_column}
+                      IS DISTINCT FROM {derived_table}.{value_column}
+                  AND ({structure_table}.id IS NOT NULL
+                       OR {derived_table}.{link_column} IS NOT NULL)
+                  {shard_sql}
+            )
             UPDATE {derived_table}
-            SET {link_column} = {structure_table}.id,
-                {linked_column} = {structure_table}.{structure_key}
-            FROM {structure_table}, scoped
-            WHERE {derived_table}.{derived_id_column} = scoped.id
-              AND {structure_table}.{structure_key} = {derived_table}.{value_column}
-              AND {pending}
-              {shard_sql}
+            SET {link_column} = changes.link, {linked_column} = changes.linked
+            FROM changes
+            WHERE {derived_table}.{derived_id_column} = changes.id
             """),  # noqa: S608  (table/column names are internal constants)
         params,
     )
-    cleared = session.execute(
-        text(f"""
-            WITH scoped AS MATERIALIZED ({scoped_ids})
-            UPDATE {derived_table}
-            SET {link_column} = NULL, {linked_column} = NULL
-            FROM scoped
-            WHERE {derived_table}.{derived_id_column} = scoped.id
-              AND {derived_table}.{link_column} IS NOT NULL
-              AND {pending}
-              {shard_sql}
-            """),  # noqa: S608  (table/column names are internal constants)
-        params,
-    )
-    return cast(Any, linked).rowcount, cast(Any, cleared).rowcount
+    return cast(Any, result).rowcount
 
 
 def _link_mol_ids(
@@ -1297,7 +1297,7 @@ def _link_mol_ids(
     reaction_joins: tuple[str, ...],
     dataset_pk: Any,
     shard: tuple[int, int] | None = None,
-) -> tuple[int, int]:
+) -> int:
     """Links rdkit.mols ids into a derived compound-SMILES table for one dataset.
 
     The Compound and ProductCompound updates are identical apart from the tables and
@@ -1328,12 +1328,12 @@ def _link_mol_ids(
             shard links exactly the rows it inserted.
 
     Returns:
-        ``(linked, cleared)`` row counts; see ``_link_pending_rows``.
+        The number of rows linked or cleared.
     """
     shard_sql, shard_params = _shard_predicate(f"{derived_table}.smiles", shard)
-    linked = cleared = 0
+    rows = 0
     for reaction_join in reaction_joins:
-        path_linked, path_cleared = _link_pending_rows(
+        rows += _link_pending_rows(
             session,
             scoped_ids=f"""
                 SELECT {compound_table}.id AS id
@@ -1351,9 +1351,7 @@ def _link_mol_ids(
             shard_sql=shard_sql,
             params={"dataset_pk": dataset_pk, **shard_params},
         )
-        linked += path_linked
-        cleared += path_cleared
-    return linked, cleared
+    return rows
 
 
 def update_rdkit_ids(
@@ -1425,6 +1423,6 @@ def update_rdkit_ids(
     )
     logger.debug(
         f"Updating RDKit IDs took {time.time() - start:g}s "
-        f"((linked, cleared): reaction={reaction_rows}, compound={compound_rows}, "
+        f"(reaction={reaction_rows}, compound={compound_rows}, "
         f"product_compound={product_compound_rows})"
     )

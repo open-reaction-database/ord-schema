@@ -1046,6 +1046,12 @@ def test_linking_pass_clears_a_stale_link_with_no_new_structure(
     )
     _run_linking_pass(test_session, 1)
     assert _link_state(test_session, t, row_id) == ("unparseable", None, None, None)
+    # Still pending, but with nothing to change the next pass leaves the row unwritten:
+    # every update moves a row to a new ctid.
+    select_ctid = text(f"SELECT ctid::text FROM {t.table} WHERE {t.key} = :id")  # noqa: S608
+    ctid = test_session.execute(select_ctid, {"id": row_id}).scalar_one()
+    _run_linking_pass(test_session, 1)
+    assert test_session.execute(select_ctid, {"id": row_id}).scalar_one() == ctid
 
 
 def _migration_sql() -> list[list[str]]:
