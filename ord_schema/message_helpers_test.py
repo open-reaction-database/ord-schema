@@ -883,6 +883,292 @@ class TestMessagesToDataFrame:
             check_like=True,
         )
 
+    def test_messages_to_dataframe_ignore_missing(self):
+        reaction1 = reaction_pb2.Reaction()
+        reaction1.outcomes.add().conversion.value = 3.4
+        reaction1.notes.is_heterogeneous = True
+        reaction2 = reaction_pb2.Reaction()
+        reaction2.outcomes.add().conversion.value = 9.1
+        # A column that only some reactions set is varying by default.
+        pd.testing.assert_frame_equal(
+            message_helpers.messages_to_dataframe(
+                [reaction1, reaction2], drop_constant_columns=True
+            ),
+            pd.DataFrame(
+                {
+                    "outcomes[0].conversion.value": [3.4, 9.1],
+                    "notes.is_heterogeneous": [True, float("nan")],
+                }
+            ),
+            check_like=True,
+        )
+        pd.testing.assert_frame_equal(
+            message_helpers.messages_to_dataframe(
+                [reaction1, reaction2], drop_constant_columns=True, ignore_missing=True
+            ),
+            pd.DataFrame({"outcomes[0].conversion.value": [3.4, 9.1]}),
+        )
+
+    def test_messages_to_dataframe_min_constant_fraction(self):
+        reactions = []
+        for value in [1.0, 1.0, 1.0, 2.0]:
+            reaction = reaction_pb2.Reaction()
+            reaction.outcomes.add().conversion.value = value
+            reactions.append(reaction)
+        assert list(
+            message_helpers.messages_to_dataframe(
+                reactions, drop_constant_columns=True, min_constant_fraction=0.8
+            ).columns
+        ) == ["outcomes[0].conversion.value"]
+        assert message_helpers.messages_to_dataframe(
+            reactions, drop_constant_columns=True, min_constant_fraction=0.75
+        ).columns.empty
+
+    @pytest.mark.parametrize(
+        "options", [{"ignore_missing": True}, {"min_constant_fraction": 0.9}]
+    )
+    def test_messages_to_dataframe_options_need_drop(self, options):
+        with pytest.raises(ValueError, match="require drop_constant_columns"):
+            message_helpers.messages_to_dataframe([reaction_pb2.Reaction()], **options)
+
+
+class TestSplitConstantColumns:
+    @pytest.fixture
+    def df(self) -> pd.DataFrame:
+        nan = float("nan")
+        return pd.DataFrame(
+            {
+                "varying": ["a", "b", "c", "d"],
+                "constant": ["a", "a", "a", "a"],
+                "partly_set": ["a", "a", "a", None],
+                "mostly_one": [1.0, 1.0, 1.0, 2.0],
+                "mostly_missing": [nan, nan, nan, 2.0],
+                "never_set": [nan, nan, nan, nan],
+            }
+        )
+
+    def test_default(self, df):
+        varying, constants = message_helpers.split_constant_columns(df)
+        assert list(varying.columns) == [
+            "varying",
+            "partly_set",
+            "mostly_one",
+            "mostly_missing",
+        ]
+        assert list(constants) == ["constant", "never_set"]
+        assert constants["constant"] == "a"
+        assert pd.isna(constants["never_set"])
+        # The default matches a count of unique values, missing included.
+        assert list(constants) == [
+            column for column in df.columns if len(df[column].unique()) == 1
+        ]
+        pd.testing.assert_frame_equal(varying, df[list(varying.columns)])
+
+    def test_ignore_missing(self, df):
+        varying, constants = message_helpers.split_constant_columns(
+            df, ignore_missing=True
+        )
+        assert list(varying.columns) == ["varying", "mostly_one"]
+        assert list(constants) == [
+            "constant",
+            "partly_set",
+            "mostly_missing",
+            "never_set",
+        ]
+        assert constants["partly_set"] == "a"
+        assert constants["mostly_missing"] == 2.0
+        assert pd.isna(constants["never_set"])
+
+    def test_min_constant_fraction(self, df):
+        varying, constants = message_helpers.split_constant_columns(
+            df, min_constant_fraction=0.75
+        )
+        assert list(varying.columns) == ["varying"]
+        assert constants["partly_set"] == "a"
+        assert constants["mostly_one"] == 1.0
+        # Missing is the most common value of this column.
+        assert pd.isna(constants["mostly_missing"])
+        varying, _ = message_helpers.split_constant_columns(
+            df, min_constant_fraction=0.8
+        )
+        assert list(varying.columns) == [
+            "varying",
+            "partly_set",
+            "mostly_one",
+            "mostly_missing",
+        ]
+
+    def test_min_constant_fraction_ignore_missing(self):
+        df = pd.DataFrame({"column": ["a", "a", "a", "b", None, None]})
+        # Missing values are left out of the fraction as well as the values.
+        _, constants = message_helpers.split_constant_columns(
+            df, ignore_missing=True, min_constant_fraction=0.75
+        )
+        assert constants == {"column": "a"}
+        _, constants = message_helpers.split_constant_columns(
+            df, min_constant_fraction=0.75
+        )
+        assert not constants
+
+    def test_no_rows(self):
+        df = pd.DataFrame({"column": pd.Series([], dtype=object)})
+        for ignore_missing in (False, True):
+            varying, constants = message_helpers.split_constant_columns(
+                df, ignore_missing=ignore_missing
+            )
+            assert list(varying.columns) == ["column"]
+            assert not constants
+
+    def test_leaves_input_unchanged(self, df):
+        columns = list(df.columns)
+        message_helpers.split_constant_columns(df, ignore_missing=True)
+        assert list(df.columns) == columns
+
+    @pytest.mark.parametrize("fraction", [0.0, 0.5, 1.5])
+    def test_bad_fraction(self, df, fraction):
+        with pytest.raises(ValueError, match=r"above 0\.5 and at most 1"):
+            message_helpers.split_constant_columns(df, min_constant_fraction=fraction)
+
+
+def _reaction(**inputs: list[tuple[str, str]]) -> reaction_pb2.Reaction:
+    """Builds a Reaction with each input's components given as (SMILES, role) pairs."""
+    reaction = reaction_pb2.Reaction()
+    for key, components in inputs.items():
+        for smiles, role in components:
+            reaction.inputs[key].components.append(
+                reaction_pb2.Compound(
+                    identifiers=[
+                        reaction_pb2.CompoundIdentifier(type="SMILES", value=smiles)
+                    ],
+                    reaction_role=role,
+                )
+            )
+    return reaction
+
+
+class TestSuggestColumnNames:
+    @pytest.fixture
+    def reactions(self) -> list[reaction_pb2.Reaction]:
+        # Keys stand in for the input keys of a dataset; underscores keep them
+        # usable as keyword arguments.
+        return [
+            _reaction(
+                aryl_halide=[("ClC1=CC=CC=C1", "REACTANT"), ("O", "SOLVENT")],
+                boronate=[("OB(O)C1=CC=CC=C1", "REACTANT")],
+                ligand=[("P(C)(C)C", "CATALYST")],
+                base=[("[OH-].[Na+]", "REAGENT"), ("O", "SOLVENT")],
+                solvent=[("CC#N", "SOLVENT")],
+                additive=[("C", "UNSPECIFIED")],
+            ),
+            _reaction(
+                aryl_halide=[("BrC1=CC=CC=C1", "REACTANT"), ("O", "SOLVENT")],
+                boronate=[("OB(O)C1=CC=CC=C1C", "REACTANT")],
+                # A control reaction with a solvent in the ligand's place.
+                ligand=[("CC#N", "SOLVENT")],
+                base=[("[OH-].[K+]", "REAGENT"), ("CO", "SOLVENT")],
+                solvent=[("CN(C)C=O", "SOLVENT")],
+                additive=[("CC", "UNSPECIFIED")],
+            ),
+            # A reaction with no solvent input still leaves its role constant.
+            _reaction(
+                aryl_halide=[("IC1=CC=CC=C1", "REACTANT"), ("O", "SOLVENT")],
+                boronate=[("OB(O)C1=CC=CC=C1", "REACTANT")],
+                ligand=[("P(C)(C)C", "CATALYST")],
+                base=[("[OH-].[Na+]", "REAGENT"), ("O", "SOLVENT")],
+                additive=[("C", "UNSPECIFIED")],
+            ),
+        ]
+
+    def test_suggest_column_names(self, reactions):
+        df = message_helpers.messages_to_dataframe(
+            reactions, drop_constant_columns=True, ignore_missing=True
+        )
+        names = message_helpers.suggest_column_names(df, reactions)
+        assert names == {
+            'inputs["aryl_halide"].components[0].identifiers[0].value': (
+                "reactant_1.identifiers[0].value"
+            ),
+            'inputs["boronate"].components[0].identifiers[0].value': (
+                "reactant_2.identifiers[0].value"
+            ),
+            'inputs["solvent"].components[0].identifiers[0].value': (
+                "solvent.identifiers[0].value"
+            ),
+        }
+        # Returned in column order.
+        assert list(names) == [column for column in df.columns if column in names]
+        # The ligand's role differs between reactions, the base has two components
+        # among the columns, and the additive has no role.
+        renamed = df.rename(columns=names)
+        assert sorted(renamed.columns) == [
+            'inputs["additive"].components[0].identifiers[0].value',
+            'inputs["base"].components[0].identifiers[0].value',
+            'inputs["base"].components[1].identifiers[0].value',
+            'inputs["ligand"].components[0].identifiers[0].value',
+            'inputs["ligand"].components[0].reaction_role',
+            "reactant_1.identifiers[0].value",
+            "reactant_2.identifiers[0].value",
+            "solvent.identifiers[0].value",
+        ]
+
+    def test_numbering_follows_input_keys(self, reactions):
+        df = message_helpers.messages_to_dataframe(
+            reactions, drop_constant_columns=True, ignore_missing=True
+        )
+        names = message_helpers.suggest_column_names(df, reactions)
+        reversed_names = message_helpers.suggest_column_names(
+            df[list(reversed(df.columns))], iter(reactions)
+        )
+        assert reversed_names == names
+        assert list(reversed_names) == list(reversed(names))
+
+    def test_only_one_of_a_role(self, reactions):
+        df = message_helpers.messages_to_dataframe(
+            reactions, drop_constant_columns=True, ignore_missing=True
+        )
+        column = 'inputs["aryl_halide"].components[0].identifiers[0].value'
+        names = message_helpers.suggest_column_names(df[[column]], reactions)
+        assert names == {column: "reactant.identifiers[0].value"}
+
+    def test_all_columns(self, reactions):
+        # Every column, constant or not, is kept here, so the aryl halide shows two
+        # components and keeps its names.
+        df = message_helpers.messages_to_dataframe(reactions)
+        names = message_helpers.suggest_column_names(df, reactions)
+        assert set(names.values()) == {
+            "reactant.identifiers[0].type",
+            "reactant.identifiers[0].value",
+            "reactant.reaction_role",
+            "solvent.identifiers[0].type",
+            "solvent.identifiers[0].value",
+            "solvent.reaction_role",
+        }
+        assert {column.split(".")[0] for column in names} == {
+            'inputs["boronate"]',
+            'inputs["solvent"]',
+        }
+
+    def test_clash(self, reactions):
+        df = message_helpers.messages_to_dataframe(
+            reactions, drop_constant_columns=True, ignore_missing=True
+        )
+        df["solvent.identifiers[0].value"] = "taken"
+        names = message_helpers.suggest_column_names(df, reactions)
+        assert 'inputs["solvent"].components[0].identifiers[0].value' not in names
+        assert "reactant_1.identifiers[0].value" in names.values()
+
+    def test_other_columns(self):
+        df = pd.DataFrame(
+            {"reaction_id": ["a"], 0: [1], "outcomes[0].conversion.value": [1.0]}
+        )
+        assert not message_helpers.suggest_column_names(df, [])
+
+    def test_no_reactions_with_component(self, reactions):
+        df = message_helpers.messages_to_dataframe(
+            reactions, drop_constant_columns=True, ignore_missing=True
+        )
+        assert not message_helpers.suggest_column_names(df, [reaction_pb2.Reaction()])
+
 
 @pytest.mark.parametrize(
     ("value", "expected"),
