@@ -4412,6 +4412,88 @@ def test_an_edit_on_a_day_matches_whatever_time_it_was_made(modified_corpus):
     assert _search(modified_corpus, where) == {"ord-md04"}
 
 
+_UNSET = {"ord-nn01", "ord-nn02", "ord-nn03"}
+
+
+@pytest.fixture(scope="module")
+def unset_root(tmp_path_factory) -> pathlib.Path:
+    """Reactions setting singular sub-messages of repeated elements, or leaving them.
+
+    Each reaction has one component, one product, and one measurement. nn01 sets none
+    of the sub-messages. nn02 sets a component's amount but not its unmeasured, a
+    product's texture, and a measurement's authentic standard but not its amount. nn03
+    sets the two that nn02 leaves unset one level further down.
+    """
+    root = tmp_path_factory.mktemp("unset")
+    reactions = []
+    for reaction_id in sorted(_UNSET):
+        reaction = _reaction(reaction_id, components=[("CCO", _ROLE.REACTANT)])
+        reaction.outcomes[0].products[0].measurements.add(
+            type=reaction_pb2.ProductMeasurement.YIELD
+        )
+        reactions.append(reaction)
+    _, nn02, nn03 = reactions
+    nn02.inputs["in"].components[0].amount.moles.CopyFrom(
+        reaction_pb2.Moles(value=1, units=reaction_pb2.Moles.MOLE)
+    )
+    nn02.outcomes[0].products[0].texture.type = reaction_pb2.Texture.POWDER
+    nn02.outcomes[0].products[0].measurements[0].authentic_standard.identifiers.add(
+        type="SMILES", value="Cc1ccccc1"
+    )
+    nn03.inputs["in"].components[
+        0
+    ].amount.unmeasured.type = reaction_pb2.UnmeasuredAmount.SATURATED
+    nn03.outcomes[0].products[0].measurements[
+        0
+    ].authentic_standard.amount.mass.CopyFrom(
+        reaction_pb2.Mass(value=1, units=reaction_pb2.Mass.GRAM)
+    )
+    _derive(root, "nn", reactions)
+    _write_pivots(
+        root,
+        ["inputs.components", "outcomes.products", "outcomes.products.measurements"],
+    )
+    return root
+
+
+@pytest.fixture(scope="module", params=["pivoted", "unpivoted"])
+def unset_corpus(request, unset_root) -> Iterator[execute.Corpus]:
+    """The unset reactions, read through pivot artifacts and through the lists."""
+    with execute.Corpus(
+        str(unset_root / "projections" / "*.parquet"),
+        str(unset_root / "structures" / "*.parquet"),
+        resolver={}.__getitem__,
+        pivots_dir=_pivots_for(unset_root, request.param),
+    ) as value:
+        yield value
+
+
+@pytest.mark.parametrize(
+    ("level", "path", "present"),
+    [
+        (
+            "outcomes.products.measurements",
+            "authentic_standard",
+            {"ord-nn02", "ord-nn03"},
+        ),
+        ("outcomes.products.measurements", "authentic_standard.amount", {"ord-nn03"}),
+        ("outcomes.products", "texture", {"ord-nn02"}),
+        ("inputs.components", "amount", {"ord-nn02", "ord-nn03"}),
+        ("inputs.components", "amount.unmeasured", {"ord-nn03"}),
+    ],
+)
+def test_an_unset_sub_message_of_an_element_is_null_on_either_route(
+    unset_corpus, level, path, present
+):
+    # A pivot rebuilds each element's structs field by field, and a struct built from
+    # an unset sub-message must stay NULL rather than become a struct of NULLs, or the
+    # pivot finds every element holding it. Asked one and two structs down.
+    not_null = _exists_at(level, {"op": "not_null", "path": path})
+    is_null = _exists_at(level, {"op": "is_null", "path": path})
+    assert _search(unset_corpus, not_null) == present
+    assert _search(unset_corpus, is_null) == _UNSET - present
+
+
 _CREATED = "provenance.record_created.time.timestamp"
 
 
