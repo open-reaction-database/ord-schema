@@ -252,12 +252,27 @@ jobs:
           python -m ord_schema.scripts.upload_artifacts --root="${BUILD}" \
             --message="${MESSAGE}" "${options[@]}"
       - name: Publish the index of first commits
-        # An unchanged index makes no commit.
+        # upload_file, not hf upload: the CLI first asks the Hub to create the repository,
+        # and the Hub refuses that request from the trusted publisher's token. An
+        # unchanged index makes no commit.
         env:
           MESSAGE: Walk ord-data to ${{ needs.derive.outputs.ord_data_commit }}
         run: |
           HF_TOKEN="$(uvx --from "${TOKEN_EXCHANGE}" hf auth token)"
           echo "::add-mask::${HF_TOKEN}"
           export HF_TOKEN
-          hf upload "${ORD_ARTIFACTS}" "${BUILD}/${INDEX_PATH}" "${INDEX_PATH}" \
-            --repo-type=dataset --commit-message="${MESSAGE}"
+          python - <<'EOF'
+          import os
+
+          from huggingface_hub import upload_file
+
+          print(
+              upload_file(
+                  path_or_fileobj=os.path.join(os.environ["BUILD"], os.environ["INDEX_PATH"]),
+                  path_in_repo=os.environ["INDEX_PATH"],
+                  repo_id=os.environ["ORD_ARTIFACTS"],
+                  repo_type="dataset",
+                  commit_message=os.environ["MESSAGE"],
+              )
+          )
+          EOF
