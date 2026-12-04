@@ -14,6 +14,7 @@
 """Tests for convert_cml."""
 
 import pathlib
+import re
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -522,6 +523,25 @@ def test_import_atom_arrays():
     assert smiles == {"ethanol": "CCO", "pyridine": "c1ccncc1", "ammonium": "[NH4+]"}
 
 
+def test_import_spin_multiplicity(caplog):
+    _import_text(
+        f"""<reaction xmlns="{CML[1:-1]}">
+          <reactantList>
+            <reactant>
+              <molecule spinMultiplicity="1" formalCharge="0">
+                <name>water</name>
+              </molecule>
+            </reactant>
+            <reactant>
+              <molecule spinMultiplicity="3"><name>oxygen</name></molecule>
+            </reactant>
+          </reactantList>
+        </reaction>"""
+    )
+    assert "not mapped: molecule/@spinMultiplicity '3'" in caplog.text
+    assert "'1'" not in caplog.text
+
+
 def test_import_atom_arrays_that_do_not_read(caplog):
     (reaction,) = _import_text(
         f"""<reaction xmlns="{CML[1:-1]}">
@@ -761,6 +781,46 @@ def test_export_document_shape():
     assert product.find(f"{CML}molecule/{CML}atomArray") is not None
 
 
+@pytest.mark.parametrize(
+    ("message_type", "units"),
+    [
+        (message_type, units)
+        for message_type, table in convert_cml._EXPORT_UNITS.items()
+        for units in table
+    ],
+)
+def test_round_trip_units(message_type, units, caplog):
+    message = message_type(value=2.5, units=units)
+    reaction = reaction_pb2.Reaction()
+    if message_type in (reaction_pb2.Mass, reaction_pb2.Moles, reaction_pb2.Volume):
+        compound = reaction.inputs["A"].components.add(
+            identifiers=[{"type": "NAME", "value": "A"}], reaction_role="REACTANT"
+        )
+        getattr(compound.amount, message_type.__name__.lower()).CopyFrom(message)
+    elif message_type is reaction_pb2.Temperature:
+        reaction.conditions.temperature.setpoint.CopyFrom(message)
+    elif message_type is reaction_pb2.Pressure:
+        reaction.conditions.pressure.setpoint.CopyFrom(message)
+    else:
+        reaction.outcomes.add().reaction_time.CopyFrom(message)
+    root = ET.fromstring(convert_cml.reactions_to_cml([reaction]))  # noqa: S314
+    assert convert_cml.cml_to_reactions(root) == [reaction]
+    assert not caplog.records
+
+
+def test_export_orders_inputs_by_addition_order_then_key():
+    reaction = reaction_pb2.Reaction()
+    for key in ("f", "e", "d", "c", "b", "a"):
+        reaction.inputs[key].components.add(
+            identifiers=[{"type": "NAME", "value": key}], reaction_role="REAGENT"
+        )
+    reaction.inputs["f"].addition_order = 1
+    reaction.inputs["d"].addition_order = 1
+    root = ET.fromstring(convert_cml.reactions_to_cml([reaction]))  # noqa: S314
+    titles = [element.get("title") for element in root.iter(f"{CML}substance")]
+    assert titles == ["a", "b", "c", "e", "d", "f"]
+
+
 def test_export_atom_arrays_read_back():
     reaction = reaction_pb2.Reaction()
     reaction.inputs["phenol"].components.add(
@@ -800,21 +860,37 @@ def test_export_logs_what_cml_cannot_hold(caplog):
     reaction.outcomes.add()
     reaction.workups.add(type="FILTRATION")
     reaction.provenance.doi = "10.1000/example"
+    reaction_type = reaction.identifiers[1]
+    assert reaction_type.type == reaction_pb2.ReactionIdentifier.REACTION_TYPE
+    reaction_type.details = "named reaction"
+    reaction_type.is_mapped = True
+    reaction.inputs["ethanol"].components[0].identifiers[0].details = "trivial name"
     exported = convert_cml.reactions_to_cml([reaction])
-    for item in (
-        "inputs['ethanol'] grouping (2 components written apart)",
+    (message,) = [
+        record.getMessage()
+        for record in caplog.records
+        if "not exported" in record.getMessage()
+    ]
+    items = {
+        re.sub(r" \(x\d+\)$", "", item)
+        for item in message.split(": ", 2)[2].split("; ")
+    }
+    assert items == {
+        "conditions.stirring",
+        "conditions.temperature.control",
+        "identifiers.details",
+        "identifiers.is_mapped",
         "inputs.addition_order",
         "inputs.components.amount.moles.precision",
+        "inputs.components.identifiers.details",
         "inputs.components.texture",
-        "conditions.temperature.control",
-        "conditions.stirring",
-        "outcomes.products.measurements (PURITY)",
+        "inputs['ethanol'] grouping (2 components written apart)",
         "outcomes.products.is_desired_product",
+        "outcomes.products.measurements (PURITY)",
         "outcomes[1:] (1 later outcomes)",
-        "workups",
         "provenance",
-    ):
-        assert item in caplog.text
+        "workups",
+    }
     root = ET.fromstring(exported)  # noqa: S314
     (unspecified,) = [
         element

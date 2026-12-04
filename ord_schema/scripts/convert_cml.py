@@ -126,7 +126,8 @@ _EXPORT_UNITS: dict[type, dict[int, str]] = {
 _ReactionRole = reaction_pb2.ReactionRole.ReactionRoleType
 
 # CML roles are free text; these are the spellings that name an ORD role, after
-# _normalize_role drops any prefix and folds case, spaces, and hyphens.
+# _normalize_key drops any prefix, lowercases, and turns spaces and hyphens into
+# underscores.
 _ROLES: dict[str, int] = {
     "reactant": reaction_pb2.ReactionRole.REACTANT,
     "reagent": reaction_pb2.ReactionRole.REAGENT,
@@ -172,6 +173,17 @@ _REACTION_CONVENTIONS = {
     _ReactionIdentifier.REACTION_CXSMILES: "chemaxon:cxsmiles",
     _ReactionIdentifier.RINCHI: "iupac:rinchi",
     _ReactionIdentifier.RDFILE: "mdl:rdfile",
+}
+
+# Identifier types written as a name or under a standard convention, which leave no
+# place for details. Other types keep them as a CUSTOM identifier's convention or an
+# "ord:" identifier's title.
+_COMPOUND_TYPES_WITHOUT_DETAILS = frozenset(_COMPOUND_CONVENTIONS) | {
+    _CompoundIdentifier.NAME,
+    _CompoundIdentifier.IUPAC_NAME,
+}
+_REACTION_TYPES_WITHOUT_DETAILS = frozenset(_REACTION_CONVENTIONS) | {
+    _ReactionIdentifier.REACTION_TYPE
 }
 
 # Conventions read on import by the part after the last colon, so "cml:smiles" (the
@@ -254,7 +266,7 @@ _DUMMY_SYMBOLS = frozenset({"R", "Du", "*"})
 # and export leaves such an amount out rather than reporting it as lost.
 NO_AMOUNT_DETAILS = "amount not reported in CML"
 
-# A CML reaction id in this form is an ORD reaction_id that export wrote.
+# Export writes reaction_id as the CML id; import reads an id of this form back.
 _REACTION_ID_PATTERN = re.compile(r"ord-[0-9a-f]{32}")
 
 # Attributes every CML element may carry that hold no chemistry.
@@ -287,7 +299,7 @@ def _is_cml(tag: str) -> bool:
 
 
 def _normalize_key(value: str) -> str:
-    """Folds a QName or free-text term to a lookup key: local part, lowercase."""
+    """Folds a QName or term to a lookup key: local part, lowercase, underscores."""
     local = value.rsplit(":", 1)[-1].strip().lower()
     return local.replace("-", "_").replace(" ", "_")
 
@@ -634,9 +646,13 @@ def _read_molecule(
             state.note(f"molecule/@ref {ref!r} (no unique molecule with that id)")
             return ref
         molecule = resolved
+    # formalCharge restates the structure's charge; a singlet is the default.
     state.note_attributes(
         molecule, "molecule", ("ref", "title", "formalCharge", "spinMultiplicity")
     )
+    multiplicity = molecule.get("spinMultiplicity", "1").strip()
+    if multiplicity != "1":
+        state.note(f"molecule/@spinMultiplicity {multiplicity!r}")
     if molecule.get("title"):
         _add_identifier(
             identifiers, _CompoundIdentifier.NAME, molecule.get("title", "")
@@ -805,8 +821,9 @@ def _read_input_compound(
 ) -> reaction_pb2.Compound:
     """Converts a reactant, spectator, or substance to an input Compound.
 
-    ORD holds one amount per compound. A measured mass or volume is kept over moles
-    (as parse_uspto does); every other amount is recorded as unmapped.
+    ORD holds one amount per compound. The first mass or volume is kept, or the first
+    moles if there is neither (as parse_uspto does); every other amount is recorded
+    as unmapped.
 
     Args:
         participant: The CML element.
@@ -1442,7 +1459,10 @@ def _amount_element(
 def _write_amount(
     parent: ET.Element, amount: reaction_pb2.Amount, state: _ExportState, path: str
 ) -> None:
-    """Writes an Amount: a measured kind as ``amount``; anything else is noted."""
+    """Writes a mass, moles, or volume as a CML ``amount``.
+
+    Any other kind is noted, except the unmeasured placeholder import writes.
+    """
     kind = amount.WhichOneof("kind")
     if kind in ("mass", "moles", "volume"):
         _amount_element(parent, getattr(amount, kind), state, f"{path}.{kind}")
@@ -1471,7 +1491,7 @@ def _structure_arrays(
         mol = message_helpers.mol_from_compound(compound)
     except ValueError:
         return []
-    assert isinstance(mol, Chem.Mol)  # Type hint; no return_identifier.
+    assert isinstance(mol, Chem.Mol)  # Without return_identifier the result is a Mol.
     try:
         block = Chem.MolToCMLBlock(mol)
     except (RuntimeError, ValueError):
@@ -1497,9 +1517,9 @@ def _identifier_element(
 ) -> None:
     """Writes a compound or reaction identifier as a CML ``identifier``.
 
-    A CUSTOM identifier's details become its convention, which is what import reads
-    a convention it does not recognize into. Other types written as "ord:<type>" keep
-    their details in ``title``, which import reads back for those conventions only.
+    A CUSTOM identifier's details become its convention, which import reads back as
+    CUSTOM details since it recognizes no such convention. Types written as
+    "ord:<type>" keep their details in ``title``, which import reads for those only.
 
     Args:
         parent: The element to add the identifier to.
@@ -1526,6 +1546,9 @@ def _molecule_element(
     """Writes a compound's identifiers and structure as a CML ``molecule``."""
     molecule = ET.Element("molecule", id=state.next_molecule_id())
     for identifier in compound.identifiers:
+        state.note_fields(
+            identifier, f"{path}.identifiers", ("type", "value", "details")
+        )
         if identifier.type == _CompoundIdentifier.NAME:
             ET.SubElement(molecule, "name").text = identifier.value
         elif identifier.type == _CompoundIdentifier.IUPAC_NAME:
@@ -1540,11 +1563,8 @@ def _molecule_element(
                 _COMPOUND_CONVENTIONS.get(identifier.type, f"ord:{name.lower()}"),
                 is_custom=identifier.type == _CompoundIdentifier.CUSTOM,
             )
-            if identifier.details and identifier.type in _COMPOUND_CONVENTIONS:
-                state.note(f"{path}.identifiers.details")
-        state.note_fields(
-            identifier, f"{path}.identifiers", ("type", "value", "details")
-        )
+        if identifier.details and identifier.type in _COMPOUND_TYPES_WITHOUT_DETAILS:
+            state.note(f"{path}.identifiers.details")
     molecule.extend(_structure_arrays(compound))
     return molecule
 
@@ -1768,19 +1788,19 @@ def _reaction_element(
     if reaction.reaction_id:
         element.set("id", reaction.reaction_id)
     for identifier in reaction.identifiers:
+        state.note_fields(identifier, "identifiers", ("type", "value", "details"))
         if identifier.type == _ReactionIdentifier.REACTION_TYPE:
             ET.SubElement(element, "name").text = identifier.value
-            continue
-        name = _ReactionIdentifier.ReactionIdentifierType.Name(identifier.type)
-        _identifier_element(
-            element,
-            identifier,
-            _REACTION_CONVENTIONS.get(identifier.type, f"ord:{name.lower()}"),
-            is_custom=identifier.type == _ReactionIdentifier.CUSTOM,
-        )
-        if identifier.details and identifier.type in _REACTION_CONVENTIONS:
+        else:
+            name = _ReactionIdentifier.ReactionIdentifierType.Name(identifier.type)
+            _identifier_element(
+                element,
+                identifier,
+                _REACTION_CONVENTIONS.get(identifier.type, f"ord:{name.lower()}"),
+                is_custom=identifier.type == _ReactionIdentifier.CUSTOM,
+            )
+        if identifier.details and identifier.type in _REACTION_TYPES_WITHOUT_DETAILS:
             state.note("identifiers.details")
-        state.note_fields(identifier, "identifiers", ("type", "value", "details"))
     reactant_list = ET.Element("reactantList")
     substance_list = ET.Element("substanceList")
     _write_inputs(reaction, reactant_list, substance_list, state)
