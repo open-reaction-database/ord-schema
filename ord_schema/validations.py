@@ -819,9 +819,9 @@ def reaction_compounds(
 ) -> Iterator[reaction_pb2.Compound | reaction_pb2.ProductCompound]:
     """Yields every Compound and ProductCompound in a reaction.
 
-    Walks the fields that hold them rather than the whole message, which costs a
-    large share of a reaction's validation; validations_test checks that it finds
-    what message_helpers.find_submessages does.
+    Walks only the fields that hold them: a walk of the whole message would cost a
+    large share of a reaction's validation. validations_test checks that it finds what
+    message_helpers.find_submessages does.
 
     Args:
         message: The Reaction to walk.
