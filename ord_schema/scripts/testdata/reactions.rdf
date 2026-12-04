@@ -76,18 +76,19 @@ $DATUM 78 C
 $DTYPE RXN:VARIATION(1):TIME
 $DATUM 4 h
 $DTYPE RXN:VARIATION(1):LITREF(1):DOI
-$DATUM https://doi.org/10.1021/jacs.1c09820
+$DATUM https://doi.org/10.5555/ord-schema-fixture
 $DTYPE RXN:VARIATION(1):STDTEXT(1):DATA
 $DATUM Acetic acid and ethanol were heated at reflux
 with a catalytic amount of sulfuric acid.
 $DTYPE RXN:VARIATION(1):SOLVENT(1):MOL(1)
 $DATUM $MFMT
-  -RDKit-          2D
+dichloromethane
+     RDKit          2D
 
   3  2  0  0  0  0  0  0  0  0999 V2000
-    0.0000    0.0000    0.0000 Cl  0  0
-    1.2990    0.7500    0.0000 C   0  0
-    2.5981    0.0000    0.0000 Cl  0  0
+    1.2990    0.2500    0.0000 Cl  0  0  0  0  0  0  0  0  0  0  0  0
+   -0.0000   -0.5000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+   -1.2990    0.2500    0.0000 Cl  0  0  0  0  0  0  0  0  0  0  0  0
   1  2  1  0
   2  3  1  0
 M  END

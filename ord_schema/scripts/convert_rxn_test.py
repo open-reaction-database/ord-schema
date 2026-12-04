@@ -230,7 +230,7 @@ def test_read_rxn_file_rdfile_maps_data():
     assert _identifiers(amide, convert_rxn.NAME_DETAILS) == ["Amide coupling"]
 
     # Mapped: DOI, temperature and time with units.
-    assert esterification.provenance.doi == "10.1021/jacs.1c09820"
+    assert esterification.provenance.doi == "10.5555/ord-schema-fixture"
     setpoint = esterification.conditions.temperature.setpoint
     assert (setpoint.value, setpoint.units) == (78, reaction_pb2.Temperature.CELSIUS)
     reaction_time = esterification.outcomes[0].reaction_time
@@ -442,7 +442,7 @@ def test_main_import_rdfile_validates(tmp_path):
     dataset = datasets.load_dataset(output, as_dataset=True)
     assert len(dataset.reactions) == 2
     provenance = dataset.reactions[0].provenance
-    assert provenance.doi == "10.1021/jacs.1c09820"
+    assert provenance.doi == "10.5555/ord-schema-fixture"
     assert provenance.record_created.person.name == "Test Depositor"
 
 
