@@ -212,6 +212,9 @@ python scripts/add_datasets.py \
     --database <database>
 ```
 
+The script reads only Parquet: a `--pattern` that matches any other file fails before touching the database. Convert
+other serializations first with `python -m ord_schema.scripts.pb_to_parquet_dataset`.
+
 The database password will be read from the `PGPASSWORD` environment variable if `--password` is not specified on the
 command line. To update an existing dataset in the database, use the `--overwrite` flag. The script runs both stages by
 default; `--stages` selects them independently — `--stages ingest` loads `ord.*`/`public.*` only, and `--stages derived`

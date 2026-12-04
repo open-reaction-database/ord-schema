@@ -23,24 +23,29 @@ import pathlib
 import pytest
 from sqlalchemy.orm import Session
 
+from ord_schema import message_helpers, parquet
 from ord_schema.orm.mappers import Mappers
 from ord_schema.orm.scripts import add_datasets
+from ord_schema.proto import dataset_pb2
 
 _PBTXT_FIXTURE = str(
     pathlib.Path(__file__).parent / ".." / "testdata" / "ord-nielsen-example.pbtxt"
 )
 
 
-def test_main(prepared_engine):
+def test_main(prepared_engine, tmp_path):
     """main() parses args and runs both stages over the matching datasets."""
-    argv = ["--dsn", str(prepared_engine.url), "--pattern", _PBTXT_FIXTURE]
+    dataset = message_helpers.load_message(_PBTXT_FIXTURE, dataset_pb2.Dataset)
+    parquet_path = (tmp_path / "dataset.parquet").as_posix()
+    parquet.save_dataset(dataset, parquet_path)
+    argv = ["--dsn", str(prepared_engine.url), "--pattern", parquet_path]
     add_datasets.main(add_datasets.parse_args(argv))
     with Session(prepared_engine) as session:
         assert session.query(Mappers.Reaction).count() > 0
 
 
 def test_unknown_stage_rejected():
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit, match="Unknown --stages"):
         add_datasets.main(
             add_datasets.parse_args(["--pattern", _PBTXT_FIXTURE, "--stages", "bogus"])
         )

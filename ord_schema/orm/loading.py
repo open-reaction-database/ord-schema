@@ -21,6 +21,10 @@ idempotent, so the derived-only stage backfills or recomputes derived data over 
 ingested datasets. ``load_datasets`` orchestrates both stages over a glob of dataset
 files; the per-dataset helpers (``ingest_dataset``, ``derive_dataset``, ``add_rdkit``)
 are exposed for callers that compose their own pipeline.
+
+Input is Parquet only, so every load takes the COPY path; convert other serializations
+with ``ord_schema/scripts/pb_to_parquet_dataset.py``. ``database.add_dataset`` ingests a
+Dataset message already in memory.
 """
 
 import dataclasses
@@ -41,9 +45,7 @@ from tqdm import tqdm
 from uuid6 import uuid7
 
 from ord_schema import parquet
-from ord_schema.message_helpers import load_message
 from ord_schema.orm import database
-from ord_schema.proto import dataset_pb2
 
 _Item = TypeVar("_Item")
 _Result = TypeVar("_Result")
@@ -60,22 +62,39 @@ _DERIVE_SHARD_SIZE = 50_000
 _DERIVE_SHARD_CAP = 32
 
 
+def _require_parquet(filename: str) -> None:
+    """Raises a ValueError naming the converter unless ``filename`` is ``.parquet``."""
+    if not filename.endswith(".parquet"):
+        raise ValueError(
+            f"the ORM loader reads only .parquet datasets: {filename}; convert it "
+            "with ord_schema/scripts/pb_to_parquet_dataset.py"
+        )
+
+
 def dataset_id_for_file(filename: str) -> str:
-    """Returns the dataset ID for a dataset file without ingesting it."""
-    if filename.endswith(".parquet"):
-        return parquet.DatasetView(filename).dataset_id
-    return load_message(filename, dataset_pb2.Dataset).dataset_id
+    """Returns the dataset ID for a Parquet dataset file without ingesting it.
+
+    Args:
+        filename: Parquet dataset filename.
+
+    Returns:
+        Dataset ID.
+
+    Raises:
+        ValueError: If ``filename`` is not a ``.parquet`` file.
+    """
+    _require_parquet(filename)
+    return parquet.DatasetView(filename).dataset_id
 
 
 def ingest_dataset(filename: str, *, dsn: str, overwrite: bool) -> str:
     """Ingests a single dataset (``ord.*`` + ``public.*``); skips unchanged datasets.
 
+    The file is streamed in one transaction by ``database.add_parquet_dataset``.
     Derived data is populated separately by ``derive_dataset``/``add_rdkit``.
 
     Args:
-        filename: Dataset filename. ``.parquet`` inputs are streamed via
-            ``database.add_parquet_dataset``; other formats load the whole
-            Dataset proto and call ``database.add_dataset``.
+        filename: Parquet dataset filename.
         dsn: Database connection string.
         overwrite: If True, update the dataset if the MD5 hash has changed.
 
@@ -83,30 +102,14 @@ def ingest_dataset(filename: str, *, dsn: str, overwrite: bool) -> str:
         Dataset ID.
 
     Raises:
-        ValueError: If the dataset already exists in the database and `overwrite`
+        ValueError: If ``filename`` is not a ``.parquet`` file, or if the dataset
+            already exists in the database with different content and ``overwrite``
             is not set.
     """
-    if filename.endswith(".parquet"):
-        logger.debug(f"Streaming {filename}")
-        view = parquet.DatasetView(filename)
-        dataset_id = view.dataset_id
-
-        def compute_md5() -> str:
-            return view.md5()
-
-        def insert(session: Session) -> None:
-            database.add_parquet_dataset(filename, session)
-    else:
-        logger.debug(f"Loading {filename}")
-        dataset = load_message(filename, dataset_pb2.Dataset)
-        dataset_id = dataset.dataset_id
-
-        def compute_md5() -> str:
-            return parquet.dataset_md5(dataset)
-
-        def insert(session: Session) -> None:
-            database.add_dataset(dataset, session)
-
+    _require_parquet(filename)
+    logger.debug(f"Streaming {filename}")
+    view = parquet.DatasetView(filename)
+    dataset_id = view.dataset_id
     # NOTE(skearnes): Multiprocessing is hard to get right for shared connection pools,
     # so we don't even try; see
     # https://docs.sqlalchemy.org/en/20/core/pooling.html#using-connection-pools-with-multiprocessing-or-os-fork.
@@ -118,7 +121,7 @@ def ingest_dataset(filename: str, *, dsn: str, overwrite: bool) -> str:
             with session.begin():
                 existing_md5 = database.get_dataset_md5(dataset_id, session)
             if existing_md5 is not None:
-                if compute_md5() != existing_md5:
+                if view.md5() != existing_md5:
                     if not overwrite:
                         raise ValueError(
                             "`overwrite` is required when a dataset already exists: "
@@ -132,7 +135,7 @@ def ingest_dataset(filename: str, *, dsn: str, overwrite: bool) -> str:
                     return dataset_id
             start = time.time()
             with session.begin():
-                insert(session)
+                database.add_parquet_dataset(filename, session)
             logger.debug(f"insert took {time.time() - start:g}s")
     finally:
         engine.dispose()
@@ -456,7 +459,7 @@ def load_datasets(
     IDs are resolved from ``pattern`` so derivation runs over the already-ingested rows.
 
     Args:
-        pattern: Glob for dataset filenames.
+        pattern: Glob for Parquet dataset filenames.
         dsn: Database connection string.
         stages: Stages to run (any of ``STAGES``); defaults to all.
         overwrite: If True, update changed datasets during ingest.
@@ -470,7 +473,8 @@ def load_datasets(
         n_jobs: Number of parallel workers.
 
     Raises:
-        ValueError: If ``stages`` is empty or names an unknown stage.
+        ValueError: If ``stages`` is empty or names an unknown stage, or if ``pattern``
+            matches a file that is not ``.parquet``.
         RuntimeError: If any dataset failed in any stage; the inputs are the message.
     """
     stages = tuple(stages)
@@ -484,32 +488,27 @@ def load_datasets(
     filenames = sorted(glob(pattern))
     failures: list[str] = []
 
+    # Checked before any database access, so a stray non-Parquet match fails the run
+    # up front rather than as one of the per-dataset failures reported at the end.
+    for filename in filenames:
+        _require_parquet(filename)
+
     if "ingest" in stages:
         logger.info("Ingesting datasets")
-        dataset_ids: list[str] = []
-        # Parquet datasets are sharded by row group across the pool so one large dataset
-        # does not pin a single worker; the atomic single-process path handles n_jobs ==
-        # 1 and non-parquet inputs (which cannot be sharded).
+        # With a pool, datasets are sharded by row group so one large dataset does not
+        # pin a single worker; a single worker loads each dataset atomically instead.
         if n_jobs > 1:
-            parquet_files = [f for f in filenames if f.endswith(".parquet")]
-            other_files = [f for f in filenames if not f.endswith(".parquet")]
-        else:
-            parquet_files, other_files = [], filenames
-        if parquet_files:
-            ids, stage_failures = _ingest_parquet_sharded(
-                parquet_files, dsn=dsn, overwrite=overwrite, n_jobs=n_jobs
+            dataset_ids, stage_failures = _ingest_parquet_sharded(
+                filenames, dsn=dsn, overwrite=overwrite, n_jobs=n_jobs
             )
-            dataset_ids.extend(ids)
-            failures.extend(stage_failures)
-        if other_files:
-            ids, stage_failures = _run_parallel(
+        else:
+            dataset_ids, stage_failures = _run_parallel(
                 partial(ingest_dataset, dsn=dsn, overwrite=overwrite),
-                other_files,
+                filenames,
                 n_jobs=n_jobs,
                 desc="Ingest",
             )
-            dataset_ids.extend(ids)
-            failures.extend(stage_failures)
+        failures.extend(stage_failures)
     else:
         dataset_ids = [dataset_id_for_file(filename) for filename in filenames]
 
