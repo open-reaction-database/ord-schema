@@ -181,8 +181,8 @@ def _substitute(string: str, substitutions: Mapping[str, ord_schema.ScalarType])
 
 
 def _has_null(substitutions: Mapping[str, ord_schema.ScalarType]) -> bool:
-    """Returns whether any substituted value is null."""
-    return any(pd.isna(value) for value in substitutions.values())
+    """Returns whether any substituted value is null or a blank string."""
+    return any(_is_null(value) for value in substitutions.values())
 
 
 def _parse(string: str, message_type: type[_MessageT]) -> _MessageT:
@@ -200,8 +200,8 @@ def _fill_template(
 ) -> reaction_pb2.Reaction:
     """Performs substring substitutions according to a dictionary.
 
-    If any pattern has a null replacement value (i.e. this is an empty cell in
-    the spreadsheet), apply the following edits in the given order:
+    If any pattern has a null or blank replacement value (i.e. this is an empty
+    cell in the spreadsheet), apply the following edits in the given order:
 
         1. If after templating, any identifier does not have a defined value,
            remove the identifier.
@@ -216,7 +216,7 @@ def _fill_template(
     Args:
         string: Reaction pbtxt containing placeholder substrings to replace.
         substitutions: Maps each placeholder substring to its replacement. A null
-            value triggers the pruning edits described above.
+            or blank value triggers the pruning edits described above.
 
     Returns:
         Reaction message with substitutions filled in.
@@ -350,10 +350,10 @@ def generate_submessages(
 ) -> list[_MessageT]:
     """Fills a message template once per spreadsheet row.
 
-    A null cell removes the innermost element of a repeated field inside the
-    message that holds it, such as one product measurement. A null with no such
-    element around it clears the top-level field that holds it, such as
-    ``reaction_time``. A null cannot fill an enum or a whole united message.
+    A null or blank cell removes the innermost element of a repeated field
+    inside the message that holds it, such as one product measurement. One with
+    no such element around it clears the top-level field that holds it, such as
+    ``reaction_time``. Neither can fill an enum or a whole united message.
 
     Args:
         template_string: Pbtxt for one ``message_type`` message, with

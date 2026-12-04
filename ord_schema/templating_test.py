@@ -113,7 +113,7 @@ def test_valid_templating_names_with_primes_and_quotes(valid_reaction):
     ] == names
 
 
-def _generate_with_missing_optional(reaction):
+def _generate_with_missing_optional(reaction, missing=float("nan")):
     optional = reaction.inputs["optional"].components.add()
     optional.identifiers.add(type="SMILES", value="$opt_smiles$")
     optional.amount.mass.value = 1.0
@@ -122,9 +122,16 @@ def _generate_with_missing_optional(reaction):
         name="test",
         description="test",
         template_string=text_format.MessageToString(reaction),
-        df=pd.DataFrame({"opt_smiles": [float("nan"), "C"]}),
+        df=pd.DataFrame({"opt_smiles": [missing, "C"]}),
         validate=False,
     )
+
+
+@pytest.mark.parametrize("missing", ["", "  "])
+def test_blank_strings_count_as_missing(valid_reaction, missing):
+    dataset = _generate_with_missing_optional(valid_reaction, missing)
+    assert "optional" not in dataset.reactions[0].inputs
+    assert "optional" in dataset.reactions[1].inputs
 
 
 def test_missing_values_preserve_unmeasured_inputs(valid_reaction):
@@ -541,6 +548,17 @@ def test_generate_submessages_fills_any_message_type():
         1200.5,
         88,
     ]
+
+
+@pytest.mark.parametrize("blank", [None, "", "  "])
+def test_generate_submessages_blank_strings_count_as_null(blank):
+    template = 'comment: "seen" image { url: "$image$" format: "png" }'
+    df = pd.DataFrame({"image": ["https://example.com/0.png", blank]})
+    observations = templating.generate_submessages(
+        template, reaction_pb2.ReactionObservation, df
+    )
+    assert observations[0].image.url == "https://example.com/0.png"
+    assert observations[1] == reaction_pb2.ReactionObservation(comment="seen")
 
 
 def test_generate_submessages_keeps_numeric_strings_as_numbers():
