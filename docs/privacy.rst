@@ -40,7 +40,7 @@ open-reaction-database.org, a search is logged without what it asked for.
 
 open-reaction-database.org uses no analytics and sets no cookies. It keeps the
 reactions you select in your browser until you close the tab. The editor uses a
-cookie and your browser's storage only to keep you signed in.
+cookie and your browser's storage to keep you signed in.
 
 When a search names a compound, our server looks the name up with a public
 chemical name service (see `Services we use`_).
@@ -113,12 +113,12 @@ account shares. Members of a group you join can see these details, and any
 dataset you share with the group.
 
 Each reaction you start records you, with these details, as its experimenter
-and creator; you can change that before you submit. Submitting is a pull
-request to the public `ord-data
-<https://github.com/open-reaction-database/ord-data>`__ repository on GitHub.
-Once accepted, the dataset and its provenance are public under `CC BY-SA 4.0
-<https://creativecommons.org/licenses/by-sa/4.0/>`__ and stay in the
-repository's history.
+and creator; you can change that before you submit. You submit by opening a
+pull request on the public `ord-data
+<https://github.com/open-reaction-database/ord-data>`__ repository on GitHub,
+so the dataset and its provenance are public from then on and stay in GitHub's
+history. An accepted dataset is published under `CC BY-SA 4.0
+<https://creativecommons.org/licenses/by-sa/4.0/>`__.
 
 We keep your account and your work until you ask us to delete them, which we do
 within *(to be decided: how many days)*; backups are deleted 30 days after
@@ -147,8 +147,8 @@ Services we use
   <https://about.readthedocs.com/privacy-policy/>`__.
 
 Data from the EU, the EEA, or the UK is transferred to the United States.
-Anthropic's addendum covers that with the European Commission's Standard
-Contractual Clauses and the UK International Data Transfer Addendum.
+Anthropic's addendum covers its processing with the European Commission's
+Standard Contractual Clauses and the UK International Data Transfer Addendum.
 
 ***********
 Your rights
