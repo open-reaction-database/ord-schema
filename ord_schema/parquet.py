@@ -657,43 +657,31 @@ class DatasetView:
         return self._reader.reaction_at(self._positions[reaction_id])
 
     def md5(self) -> str:
-        r"""Returns a content hash, streamed a row group at a time.
+        """Returns a content hash, streamed a row group at a time.
 
-        The hash is fed in this order:
-
-        * ``name=<value>\n``, ``description=<value>\n``, ``dataset_id=<value>\n``
-          (omitted when unset). These come from this view, so a scalar assigned
-          through ``updates.assign_dataset_id`` changes the hash before it reaches
-          the file.
-        * For each Reaction in iteration order: the 8-byte big-endian length of
-          the serialized Reaction blob, then the blob bytes. The reaction_id is
-          not hashed separately since it is already inside the blob (field 1 of
-          ``Reaction``); the length prefix disambiguates blob boundaries.
-
-        Different from ``md5(Dataset.SerializeToString(deterministic=True))`` --
-        re-ingesting an existing ``.pb.gz`` dataset as ``.parquet`` will look
-        like a content change once. That is correct: the on-disk bytes really
-        did change, and the hash is only a cheap "did the content change since I
-        last saw it?" indicator. The scheme is decoupled from the Parquet file
-        layout (row group sizes, compression) so the same logical content
-        rewritten with different writer settings still hashes the same.
+        ``dataset_md5`` returns the same hash for the ``Dataset`` message this file
+        holds, and documents the scheme. The scalars come from this view, so a value
+        assigned through ``updates.assign_dataset_id`` changes the hash before it
+        reaches the file. The scheme is decoupled from the Parquet file layout (row
+        group sizes, compression), so the same content rewritten with different
+        writer settings hashes the same.
 
         Returns:
             The MD5 hex digest.
         """
-        hasher = hashlib.md5(usedforsecurity=False)
-        if self.name:
-            hasher.update(f"name={self.name}\n".encode())
-        if self.description:
-            hasher.update(f"description={self.description}\n".encode())
-        if self.dataset_id:
-            hasher.update(f"dataset_id={self.dataset_id}\n".encode())
+        return _content_md5(
+            name=self.name,
+            description=self.description,
+            dataset_id=self.dataset_id,
+            reaction_ids=self.reaction_ids,
+            blobs=self._iter_blobs(),
+        )
+
+    def _iter_blobs(self) -> Iterator[bytes]:
+        """Streams the serialized Reaction blobs in file order, a batch at a time."""
         with pq.ParquetFile(self._path) as parquet_file:
             for batch in parquet_file.iter_batches(columns=["reaction"]):
-                for blob in batch.column("reaction").to_pylist():
-                    hasher.update(len(blob).to_bytes(8, "big"))
-                    hasher.update(blob)
-        return hasher.hexdigest()
+                yield from batch.column("reaction").to_pylist()
 
     def to_proto(self) -> dataset_pb2.Dataset:
         """Materializes a real ``Dataset`` message, deserializing every Reaction.
@@ -728,6 +716,96 @@ def load_dataset(path: str | os.PathLike[str]) -> dataset_pb2.Dataset:
         The Dataset message.
     """
     return DatasetView(path).to_proto()
+
+
+def dataset_md5(dataset: dataset_pb2.Dataset) -> str:
+    r"""Returns a content hash of a Dataset message, matching ``DatasetView.md5``.
+
+    A Dataset hashes the same whether it was read from ``.pb.gz`` or from the Parquet
+    file ``save_dataset`` writes for it. The hash is fed in this order:
+
+    * ``name=<value>\n``, ``description=<value>\n``, ``dataset_id=<value>\n``
+      (each omitted when unset).
+    * ``reaction_id=<value>\n`` for each entry of ``reaction_ids``. Parquet does not
+      persist ``reaction_ids``, so a Dataset it can hold has none and its hash is
+      unaffected; a Dataset that references reactions stored elsewhere still hashes
+      those references.
+    * For each Reaction in order: the 8-byte big-endian length of
+      ``SerializeToString(deterministic=True)``, then those bytes, which are what
+      the Parquet ``reaction`` column stores. The length prefix marks the blob
+      boundaries, and the reaction_id is inside the blob.
+
+    A value holding a newline is written ``<key>#<UTF-8 byte length>=<value>\n``
+    instead, so it cannot end its line early and pass for the next field.
+
+    Args:
+        dataset: Dataset message to hash.
+
+    Returns:
+        The MD5 hex digest.
+    """
+    return _content_md5(
+        name=dataset.name,
+        description=dataset.description,
+        dataset_id=dataset.dataset_id,
+        reaction_ids=dataset.reaction_ids,
+        blobs=(
+            reaction.SerializeToString(deterministic=True)
+            for reaction in dataset.reactions
+        ),
+    )
+
+
+def _content_md5(
+    *,
+    name: str,
+    description: str,
+    dataset_id: str,
+    reaction_ids: Iterable[str],
+    blobs: Iterable[bytes],
+) -> str:
+    """Returns the hash ``dataset_md5`` documents, from a Dataset's parts.
+
+    Args:
+        name: Dataset name; empty when unset.
+        description: Dataset description; empty when unset.
+        dataset_id: Dataset ID; empty when unset.
+        reaction_ids: Entries of ``Dataset.reaction_ids``.
+        blobs: Serialized Reactions, in dataset order.
+
+    Returns:
+        The MD5 hex digest.
+    """
+    hasher = hashlib.md5(usedforsecurity=False)
+    if name:
+        hasher.update(_header_line("name", name))
+    if description:
+        hasher.update(_header_line("description", description))
+    if dataset_id:
+        hasher.update(_header_line("dataset_id", dataset_id))
+    for reaction_id in reaction_ids:
+        hasher.update(_header_line("reaction_id", reaction_id))
+    for blob in blobs:
+        hasher.update(len(blob).to_bytes(8, "big"))
+        hasher.update(blob)
+    return hasher.hexdigest()
+
+
+def _header_line(key: str, value: str) -> bytes:
+    """Encodes one header line of the content hash, as ``dataset_md5`` documents.
+
+    Args:
+        key: Field name.
+        value: Field value.
+
+    Returns:
+        ``key=value`` and a newline, or ``key#<length>=value`` and a newline when the
+        value holds a newline of its own.
+    """
+    encoded = value.encode()
+    if b"\n" in encoded:
+        return f"{key}#{len(encoded)}=".encode() + encoded + b"\n"
+    return f"{key}=".encode() + encoded + b"\n"
 
 
 def _iter_reactions(

@@ -38,7 +38,7 @@ projections at all.
 import argparse
 
 from ord_schema.artifacts import base, projection, structures
-from ord_schema.logging import silence_rdkit_logs
+from ord_schema.logging import configure_logging, silence_rdkit_logs
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -91,4 +91,5 @@ def main(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
+    configure_logging()
     main(parse_args())

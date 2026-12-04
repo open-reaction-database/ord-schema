@@ -251,12 +251,41 @@ class TestPubChemResolve:
         assert resolvers._pubchem_resolve("name", "aspirin") == "CC(=O)Oc1ccccc1C(=O)O"
         assert urlopen.call_count == 1
 
+    def test_requests_the_smiles_property(self, monkeypatch):
+        # IsomericSMILES survives only as an alias for SMILES.
+        urlopen = _mock_urlopen(monkeypatch, b"CC(=O)Oc1ccccc1C(=O)O\n")
+        resolvers._pubchem_resolve("name", "aspirin")
+        assert urlopen.call_args.args[0] == (
+            "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/aspirin/"
+            "property/SMILES/txt"
+        )
+
+    def test_several_matches_are_declined(self, monkeypatch):
+        # A name matching several CIDs comes back one SMILES per line, and RDKit parses
+        # only the first, so passing the body on would keep an arbitrary candidate.
+        _mock_urlopen(
+            monkeypatch,
+            b"CCC(C)C(C(=O)NC(C(C)C)C(=O)O)N\n"
+            b"CC[C@H](C)[C@@H](C(=O)N[C@@H]([C@@H](C)CC)C(=O)O)N\n",
+        )
+        with pytest.raises(resolvers._ResolverError, match="2 compounds match"):
+            resolvers._pubchem_resolve("name", "II")
+
+    def test_several_matches_fall_through(self, monkeypatch):
+        _mock_urlopen(monkeypatch, b"CCO\nOCCO\n")
+        found = mock.MagicMock(return_value="OCCO")
+        monkeypatch.setattr(
+            "ord_schema.resolvers._NAME_RESOLVERS",
+            {"PubChem API": resolvers._pubchem_resolve, "found": found},
+        )
+        assert resolvers.resolve_name("name", "II") == ("OCCO", "found")
+
     def test_does_not_retry_503(self, monkeypatch):
         # A 503 is raised on the first attempt without retrying; resolve_name then
         # falls through to the next resolver (see TestNameResolveFallback).
         urlopen = mock.MagicMock(side_effect=_http_error(503, "PUGREST.ServerBusy"))
         monkeypatch.setattr("ord_schema.resolvers.urllib.request.urlopen", urlopen)
-        with pytest.raises(resolvers._ResolverError):
+        with pytest.raises(resolvers._ResolverError, match="could not be read"):
             resolvers._pubchem_resolve("name", "aspirin")
         assert urlopen.call_count == 1
 
@@ -290,6 +319,48 @@ class TestOpsinResolve:
         # value_type is ignored by OPSIN.
         assert resolvers._opsin_resolve("name", "ethane-1,2-diol") == "OCCO"
         assert urlopen.call_count == 1
+
+    @pytest.mark.parametrize(
+        ("name", "body"),
+        [
+            ("methyl", b"[CH3]\n"),
+            ("bromo", b"[Br]\n"),
+            ("Boc", b"[C](=O)OC(C)(C)C\n"),
+        ],
+    )
+    def test_substituent_radicals_are_declined(self, monkeypatch, name, body):
+        # The EBI service parses substituent prefixes as radicals, and RDKit reads them
+        # without complaint, so a fragment would be written as the compound.
+        _mock_urlopen(monkeypatch, body)
+        with pytest.raises(resolvers._ResolverError, match="radical"):
+            resolvers._opsin_resolve("name", name)
+
+    @pytest.mark.parametrize(
+        ("name", "body", "expected"),
+        [
+            ("sodium chloride", b"[Na+].[Cl-]\n", "[Na+].[Cl-]"),
+            ("azanium", b"[NH4+]\n", "[NH4+]"),
+        ],
+    )
+    def test_bracket_atoms_without_radicals_resolve(
+        self, monkeypatch, name, body, expected
+    ):
+        # Brackets alone do not mark a radical; only unpaired electrons do.
+        _mock_urlopen(monkeypatch, body)
+        assert resolvers._opsin_resolve("name", name) == expected
+
+    def test_a_radical_is_not_written_to_the_compound(self, monkeypatch):
+        _mock_urlopen(monkeypatch, b"[CH3]\n")
+        monkeypatch.setattr(
+            "ord_schema.resolvers._NAME_RESOLVERS",
+            {"OPSIN": resolvers._opsin_resolve},
+        )
+        message = reaction_pb2.Reaction()
+        message.inputs["test"].components.add().identifiers.add(
+            type="NAME", value="methyl"
+        )
+        assert not resolvers.resolve_names(message)
+        assert len(message.inputs["test"].components[0].identifiers) == 1
 
 
 class TestCactusResolve:
@@ -356,7 +427,7 @@ class TestFailuresReachTheFallbackChain:
             "ord_schema.resolvers.urllib.request.urlopen",
             mock.MagicMock(side_effect=error),
         )
-        with pytest.raises(resolvers._ResolverError):
+        with pytest.raises(resolvers._ResolverError, match="could not be read"):
             resolvers._opsin_resolve("name", "ethanol")
 
 

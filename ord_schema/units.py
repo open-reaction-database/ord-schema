@@ -13,16 +13,16 @@
 # limitations under the License.
 """Helpers for translating strings with units."""
 
+import logging
 import re
 from typing import TypeAlias
 
 import numpy as np
 
 import ord_schema
-from ord_schema.logging import get_logger
 from ord_schema.proto import reaction_pb2
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Protobuf-generated enum constants (e.g. reaction_pb2.Time.DAY) are int-valued;
 # there is no public google.protobuf type for “any enum member” in Python.
@@ -42,6 +42,7 @@ _UNIT_SYNONYMS: dict[type[ord_schema.UnitMessage], dict[ProtoEnumMember, list[st
         reaction_pb2.Mass.MILLIGRAM: ["mg", "mgs", "milligrams", "milligram"],
         reaction_pb2.Mass.MICROGRAM: [
             "μg",
+            "µg",
             "ug",
             "ugs",
             "micg",
@@ -55,31 +56,44 @@ _UNIT_SYNONYMS: dict[type[ord_schema.UnitMessage], dict[ProtoEnumMember, list[st
         reaction_pb2.Moles.MOLE: ["mol", "mols", "mole", "moles"],
         reaction_pb2.Moles.MILLIMOLE: [
             "mmol",
+            "millimol",
+            "millimole",
             "millimoles",
             "mmols",
             "mmole",
             "mmoles",
         ],
-        reaction_pb2.Moles.MICROMOLE: ["μmol", "umol", "umols", "micromoles"],
-        reaction_pb2.Moles.NANOMOLE: ["nmol", "nanomoles"],
+        reaction_pb2.Moles.MICROMOLE: [
+            "μmol",
+            "µmol",
+            "umol",
+            "umols",
+            "micromole",
+            "micromoles",
+        ],
+        reaction_pb2.Moles.NANOMOLE: ["nmol", "nanomole", "nanomoles"],
     },
     reaction_pb2.Volume: {
         reaction_pb2.Volume.MILLILITER: [
             "mL",
             "milliliter",
             "milliliters",
+            "millilitre",
+            "millilitres",
             "cc",
             "cm3",
+            "cm^3",
             "mls",
         ],
         reaction_pb2.Volume.MICROLITER: [
             "μL",
+            "µL",
             "uL",
             "micl",
             "microliter",
             "microliters",
         ],
-        reaction_pb2.Volume.LITER: ["L", "liter", "liters", "litres"],
+        reaction_pb2.Volume.LITER: ["L", "liter", "liters", "litre", "litres"],
         reaction_pb2.Volume.NANOLITER: ["nL", "nanoliter", "nanoliters"],
     },
     reaction_pb2.Length: {
@@ -135,11 +149,11 @@ _UNIT_SYNONYMS: dict[type[ord_schema.UnitMessage], dict[ProtoEnumMember, list[st
         ],
     },
     reaction_pb2.FlowRate: {
-        reaction_pb2.FlowRate.MICROLITER_PER_MINUTE: ["μL/min", "uL/min"],
-        reaction_pb2.FlowRate.MICROLITER_PER_SECOND: ["μL/s", "uL/s"],
+        reaction_pb2.FlowRate.MICROLITER_PER_MINUTE: ["μL/min", "µL/min", "uL/min"],
+        reaction_pb2.FlowRate.MICROLITER_PER_SECOND: ["μL/s", "µL/s", "uL/s"],
         reaction_pb2.FlowRate.MILLILITER_PER_MINUTE: ["mL/min"],
         reaction_pb2.FlowRate.MILLILITER_PER_SECOND: ["mL/s"],
-        reaction_pb2.FlowRate.MICROLITER_PER_HOUR: ["μL/h", "uL/h"],
+        reaction_pb2.FlowRate.MICROLITER_PER_HOUR: ["μL/h", "µL/h", "uL/h"],
     },
 }
 
@@ -292,9 +306,12 @@ class UnitResolver:
                         raise KeyError(f"duplicated unit: {string_unit}")
                     self._resolver[string_unit] = (message, unit)
         # Values must have zero or one decimal point. Whitespace between the
-        # value and the unit is optional.
+        # value and the unit is optional. Units may contain "/", "^", and "⁻"
+        # ("mL/min", "1/cm", "cm^-1", "cm⁻¹") and may end in "-1" ("cm-1").
+        # Other hyphens are permitted only in the numeric part, as in "1-2 h".
         self._pattern = re.compile(
-            r"(-?\d+\.?\d*(?:[eE]-?\d+)?)(?:[-±](-?\d+\.?\d*))?\s*([\w\sμ°]+)\.?"
+            r"(-?\d+\.?\d*(?:[eE]-?\d+)?)(?:[-±](-?\d+\.?\d*))?"
+            r"\s*([\w\sμ°/^⁻]+(?:-1)?)\.?"
         )
 
     def resolve(self, string: str, allow_range: bool = False) -> ord_schema.UnitMessage:
@@ -313,6 +330,7 @@ class UnitResolver:
         Raises:
             ValueError: if string does not contain a value with units, or if
                 the value is invalid.
+            KeyError: if the unit is unrecognized or forbidden.
         """
         # NOTE(kearnes): Use fullmatch() to catch cases with multiple matches.
         match = self._pattern.fullmatch(string.strip().replace("−", "-"))
@@ -384,6 +402,11 @@ class UnitResolver:
 
         Returns:
             A new message with units, e.g., Mass, Length.
+
+        Raises:
+            KeyError: If the resolver rejects the unit string or either unit value
+                does not identify a supported unit for the message type.
+            ValueError: If the unit string names a unit for a different message type.
         """
         message_type = type(message)
         if isinstance(new_units, str):
@@ -420,6 +443,11 @@ class UnitResolver:
                     new_message.precision = message.precision
 
         elif message_type == reaction_pb2.Wavelength:
+            wavelength_units = _UNIT_SYNONYMS[reaction_pb2.Wavelength]
+            if message.units not in wavelength_units:
+                raise KeyError(message.units)
+            if new_units not in wavelength_units:
+                raise KeyError(new_units)
             if message.units != new_units:
                 new_message.value = _WAVENUMBER_NM_CM / message.value
                 # Inverting maps the interval [value - precision, value + precision]
@@ -536,14 +564,20 @@ def format_message(message: ord_schema.UnitMessage) -> str | None:
 
     Returns:
         A string describing the value, e.g., "5.0 (± 0.1) mL" using the
-            first unit synonym listed in _UNIT_SYNONYMS.
+            first unit synonym listed for that unit.
     """
-    if message.units == type(message)().UNSPECIFIED:
+    message_type = type(message)
+    if message.units == message_type().UNSPECIFIED:
         return None
+    synonyms = (
+        CONCENTRATION_UNIT_SYNONYMS
+        if message_type in CONCENTRATION_UNIT_SYNONYMS
+        else _UNIT_SYNONYMS
+    )
     txt = f"{message.value:.7g} "
     if message.precision:
         txt += f"(± {message.precision:.7g}) "
-    txt += _UNIT_SYNONYMS[type(message)][message.units][0]
+    txt += synonyms[message_type][message.units][0]
     return txt
 
 

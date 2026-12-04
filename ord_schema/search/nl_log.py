@@ -48,6 +48,7 @@ import contextlib
 import dataclasses
 import enum
 import json
+import logging
 import os
 import pathlib
 import sys
@@ -58,10 +59,9 @@ from typing import Any, Protocol
 
 import duckdb
 
-from ord_schema.logging import get_logger
 from ord_schema.search.execute import sql_string
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 def new_identifier() -> str:

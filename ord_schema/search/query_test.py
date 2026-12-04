@@ -1611,6 +1611,16 @@ def test_a_reaction_smarts_passes_chirality_to_every_template():
     assert {parameter.chirality for parameter in ignored.structures} == {False}
 
 
+def test_a_reaction_smarts_keeps_cxsmiles_stereo_groups_and_refuses_bad_extensions():
+    compiled = _compile(_reaction_smarts("CC>>C[C@H](N)O |&1:3|"))
+    assert [parameter.pattern for parameter in compiled.structures] == [
+        "CC",
+        "C[C@&H1](N)O |&1:1|",
+    ]
+    with pytest.raises(ValidationError, match="reaction SMARTS does not parse"):
+        query.Query.model_validate(_reaction_smarts("C>>C |bogus|"))
+
+
 def test_a_reaction_smarts_is_a_condition_on_the_reaction():
     with pytest.raises(query.QueryError, match="whole reaction"):
         _compile(

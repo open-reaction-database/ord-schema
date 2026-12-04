@@ -16,6 +16,7 @@
 import dataclasses
 import datetime
 import functools
+import logging
 import math
 import pathlib
 import re
@@ -30,10 +31,9 @@ from rdkit import (
 
 import ord_schema
 from ord_schema import message_helpers, parquet
-from ord_schema.logging import get_logger
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Record timestamps repeat across a dataset's reactions, but the distinct set is
 # small next to the identifier caches in message_helpers, so this stays modest.
@@ -770,14 +770,16 @@ _IDENTIFIER_NAMES = {
     reaction_pb2.CompoundIdentifier.MOLBLOCK: "MolBlock",
 }
 
-# Block formats whose leading and trailing newlines are part of the format.
-_WHITESPACE_EXEMPT_TYPES = frozenset(
+# Block formats whose leading and trailing newlines are part of the format. The two
+# identifier enums number independently (RDFILE shares a value with INCHI, and MOLBLOCK
+# with RINCHI), so each message type has its own set.
+_COMPOUND_WHITESPACE_EXEMPT_TYPES = frozenset(
     {
         reaction_pb2.CompoundIdentifier.MOLBLOCK,
         reaction_pb2.CompoundIdentifier.XYZ,
-        reaction_pb2.ReactionIdentifier.RDFILE,
     }
 )
+_REACTION_WHITESPACE_EXEMPT_TYPES = frozenset({reaction_pb2.ReactionIdentifier.RDFILE})
 
 
 def _check_surrounding_whitespace(
@@ -785,7 +787,11 @@ def _check_surrounding_whitespace(
     context: ValidationContext,
 ) -> None:
     """Warns when an identifier value is padded, which defeats exact-match lookups."""
-    if message.type in _WHITESPACE_EXEMPT_TYPES:
+    if isinstance(message, reaction_pb2.CompoundIdentifier):
+        exempt = _COMPOUND_WHITESPACE_EXEMPT_TYPES
+    else:
+        exempt = _REACTION_WHITESPACE_EXEMPT_TYPES
+    if message.type in exempt:
         return
     if message.value and message.value != message.value.strip():
         context.warn("value has leading or trailing whitespace")

@@ -40,8 +40,9 @@ class ReactionProto(Base):
 class DatasetMetadata(Base):
     """Per-dataset metadata for the API, keyed by dataset_id.
 
-    md5 hashes the original Dataset proto (computed at ingest, not reconstructed) and is
-    used to skip re-importing unchanged datasets. num_reactions and submitted_at support
+    md5 is the content hash from ``parquet.dataset_md5`` (computed at ingest, not
+    reconstructed), the same for a dataset read from ``.pb.gz`` or Parquet; it is used
+    to skip re-importing unchanged datasets. num_reactions and submitted_at support
     dataset browsing; submitted_at is filled by database.set_submitted_at.
     """
 

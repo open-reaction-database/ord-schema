@@ -58,6 +58,12 @@ def resolver() -> units.UnitResolver:
             "0.12 nL",
             reaction_pb2.Volume(value=0.12, units=reaction_pb2.Volume.NANOLITER),
         ),
+        (
+            "5 µL/min",
+            reaction_pb2.FlowRate(
+                value=5, units=reaction_pb2.FlowRate.MICROLITER_PER_MINUTE
+            ),
+        ),
     ],
 )
 def test_resolve(resolver, string, expected):
@@ -210,7 +216,13 @@ def test_compute_solute_quantity(resolver, volume, concentration, expected):
         (
             "1-2 h",
             reaction_pb2.Time(value=1.5, precision=0.5, units=reaction_pb2.Time.HOUR),
-        )
+        ),
+        (
+            "100-300 cm-1",
+            reaction_pb2.Wavelength(
+                value=200, precision=100, units=reaction_pb2.Wavelength.WAVENUMBER
+            ),
+        ),
     ],
 )
 def test_resolve_allow_range(resolver, string, expected):
@@ -223,6 +235,7 @@ def test_resolve_allow_range(resolver, string, expected):
         ("1.21 GW", "unrecognized units"),
         ("15.0 ML 20.0 L", "string does not contain a value with units"),
         ("15.0. ML", "string does not contain a value with units"),
+        ("1 h-2 h", "string does not contain a value with units"),
         ("5.2 m", "ambiguous"),
     ],
 )
@@ -312,6 +325,12 @@ def test_convert_wavelength_with_precision(resolver):
             "1.5 (± 0.1) g",
         ),
         (reaction_pb2.Time(value=10, units=reaction_pb2.Time.MINUTE), "10 min"),
+        (
+            reaction_pb2.Concentration(
+                value=0.5, units=reaction_pb2.Concentration.MOLAR
+            ),
+            "0.5 M",
+        ),
     ],
 )
 def test_format_message(message, expected):
@@ -419,9 +438,8 @@ def _synonyms_for(message_type):
 def test_every_unit_resolves_from_its_spellings(message_type):
     """Every unit in the schema has at least one usable spelling that maps back to it.
 
-    Checked through ``resolve_unit`` rather than ``resolve``: a few spellings ("ul/s",
-    "cm^-1") carry characters the value-plus-unit pattern does not accept, so they are
-    reachable only when the unit is supplied on its own.
+    Checked through ``resolve_unit`` and through ``resolve`` with a value, so a
+    spelling with characters such as "/" or "^" is readable both ways.
     """
     synonyms = _synonyms_for(message_type)
     resolver = units.UnitResolver(unit_synonyms=synonyms)
@@ -433,6 +451,9 @@ def test_every_unit_resolves_from_its_spellings(message_type):
         assert usable, f"{message_type.__name__}.{name} has no usable spelling"
         for spelling in usable:
             assert resolver.resolve_unit(spelling) == (message_type, value)
+            assert resolver.resolve(f"2 {spelling}") == message_type(
+                value=2, units=value
+            )
 
 
 @pytest.mark.parametrize(
@@ -445,6 +466,22 @@ def test_every_unit_converts_to_every_other(resolver, message_type):
         message = message_type(value=1.0, units=source)
         for target in unit_values:
             assert resolver.convert(message, target).units == target
+
+
+@pytest.mark.parametrize(
+    "message_type", _UNITED_MESSAGE_TYPES, ids=lambda t: t.__name__
+)
+def test_unspecified_units_do_not_convert(resolver, message_type):
+    """UNSPECIFIED is rejected as either source or target for every united message."""
+    unspecified = message_type().UNSPECIFIED
+    valid = next(iter(_unit_enum_values(message_type)))
+    missing_key = rf"^{unspecified}$"
+    with pytest.raises(KeyError, match=missing_key):
+        resolver.convert(message_type(value=500.0, units=unspecified), valid)
+    with pytest.raises(KeyError, match=missing_key):
+        resolver.convert(message_type(value=500.0, units=valid), unspecified)
+    with pytest.raises(KeyError, match=missing_key):
+        resolver.convert(message_type(value=500.0, units=unspecified), unspecified)
 
 
 @pytest.mark.parametrize(
@@ -561,3 +598,16 @@ def test_canonical_wavelength(message, target, value, precision):
         assert units.canonical_precision(message, target) is None
     else:
         assert units.canonical_precision(message, target) == pytest.approx(precision)
+
+
+@pytest.mark.parametrize(
+    "message_type", _UNITED_MESSAGE_TYPES, ids=lambda t: t.__name__
+)
+def test_every_unit_formats(message_type):
+    """Every unit in the schema formats with its first synonym."""
+    synonyms = _synonyms_for(message_type)[message_type]
+    for unit_value in _unit_enum_values(message_type):
+        assert (
+            units.format_message(message_type(value=1.5, units=unit_value))
+            == f"1.5 {synonyms[unit_value][0]}"
+        )

@@ -658,7 +658,7 @@ def test_default_search_path_is_public(test_session):
 def test_get_dataset_md5(test_session):
     assert (
         get_dataset_md5("test_dataset", test_session)
-        == "0343d39a98d38eb39abd69d899af2bdf"
+        == "d58813cd68a708a7db02593775f6c1a2"
     )
     assert get_dataset_md5("other_dataset", test_session) is None
 

@@ -58,11 +58,13 @@ structures/<shard>/ord_dataset-<id>.parquet
 arrivals/<shard>/ord_dataset-<id>.parquet
 pivots/<level>/<shard>/ord_dataset-<id>.parquet
 occurrences/<path>/<shard>/ord_dataset-<id>.parquet
+indexes/arrivals_index.parquet
 ```
 
 - The shard and file name are the source dataset's own, as in ord-data's `data/<shard>/ord_dataset-<id>.parquet`.
 - The repository holds one build at a time. Every file's Parquet footer names the artifact (`ord.artifact`), the artifact schema version (`ord.artifact_schema_version`), the RDKit release it was derived under (`ord.rdkit_version`), and the MD5 of the source dataset it restates (`ord.source_md5`). An arrivals file also names the version of the walk through ord-data's history it was read from (`ord.arrivals_version`) and the commit that walk reached (`ord.arrivals_head`).
 - A new artifact schema version or RDKit release replaces the build, and earlier builds stay in the repository's history. A reader needs the RDKit the build was derived under exactly, since fingerprints and registration hashes change between releases.
+- `indexes/arrivals_index.parquet` holds every reaction ID ord-data's `main` has held, each with the first commit that held it, walked from ord-data's history. The arrivals files are derived from it, and each walk extends it from the commit the last one reached.
 
 The dataset viewer shows the reaction ID, reaction SMILES, and identifiers of the projections, and the structures in full.
 

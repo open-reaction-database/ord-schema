@@ -126,6 +126,7 @@ reproducible from the projection alone.
       WHERE x.type = 'NAME' AND x.value = 'THF'
 """
 
+import logging
 import os
 import re
 from collections.abc import Iterable, Iterator, MutableMapping
@@ -140,10 +141,9 @@ from google.protobuf.message import Message
 import ord_schema
 from ord_schema import atomic_io, message_helpers, parquet, units, validations
 from ord_schema.artifacts import base
-from ord_schema.logging import get_logger
 from ord_schema.proto import reaction_pb2
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 ARTIFACT = "projection"
 

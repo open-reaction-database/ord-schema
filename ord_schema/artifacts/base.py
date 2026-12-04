@@ -64,6 +64,7 @@ bytes, which an upload then carries as a change.
 
 import dataclasses
 import glob
+import logging
 import os
 import pathlib
 import re
@@ -75,9 +76,8 @@ import pyarrow.parquet as pq
 from rdkit import rdBase
 
 from ord_schema import parquet
-from ord_schema.logging import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # A bracket holding a single wildcard character, the way glob.escape writes one, matches
 # that character alone.
