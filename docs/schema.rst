@@ -161,6 +161,14 @@ The schema adopts a one-to-many approach for analyses. For example, a single NMR
 analysis may be linked to multiple products and/or product measurements (such as
 yield quantification and confirmation of identity).
 
+An analysis can hold its results in structure as well as in ``data``. An NMR
+analysis stores its peak list in ``nmr_spectrum``: the nucleus, frequency, and
+solvent, and for each peak its chemical shift, multiplicity, couplings, integration,
+and assignment. ``ord_schema.analytical.parse_nmr`` reads one from the text a
+journal's supporting information prints, such as
+``1H NMR (400 MHz, CDCl3) δ 7.26 (d, J = 8.0 Hz, 2H), 3.85 (s, 3H)``, and reports any
+part of the text it could not read.
+
 .. image:: images/outcome_detail.png
    :scale: 70
    :align: center
@@ -414,6 +422,29 @@ Moles
 * Required fields: ``units``.
 * ``value`` and ``precision`` must be non-negative.
 
+NmrCoupling
+===========
+
+* Required fields: ``constant_hertz``.
+
+NmrPeak
+=======
+
+* Set either ``chemical_shift`` or both ``chemical_shift_minimum`` and
+  ``chemical_shift_maximum``, and not both; the minimum must not exceed the maximum.
+* ``integration`` must be positive.
+* ``multiplicity`` should be in the canonical form the schema documents (e.g.,
+  ``br s``, not ``brs``); ``ord_schema.analytical.normalize_multiplicity`` gives it.
+
+NmrSpectrum
+===========
+
+* Required fields: ``nucleus``.
+* ``nucleus`` and each of ``decoupled_nuclei`` must be a mass number and element
+  symbol, e.g., ``13C``.
+* ``frequency_megahertz`` must be positive.
+* A spectrum without ``peaks`` draws a warning.
+
 Percentage
 ==========
 
@@ -468,6 +499,8 @@ ReactionAnalysis
 ================
 
 * ``details`` must be specified if ``type`` is ``CUSTOM``.
+* ``nmr_spectrum`` may be set only for an analysis of type ``NMR_1H``, ``NMR_13C``,
+  or ``NMR_OTHER``, and its ``nucleus`` must match ``1H`` or ``13C`` for the first two.
 
 ReactionConditions
 ==================

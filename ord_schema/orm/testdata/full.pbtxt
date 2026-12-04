@@ -586,6 +586,33 @@ reactions {
         instrument_last_calibrated {
           value: "134"
         }
+        nmr_spectrum {
+          nucleus: "13C"
+          decoupled_nuclei: "1H"
+          decoupled_nuclei: "19F"
+          frequency_megahertz: 101.0
+          solvent: "CDCl3"
+          temperature {
+            value: 25.0
+            units: CELSIUS
+          }
+          peaks {
+            chemical_shift: 162.5
+            multiplicity: "d"
+            couplings {
+              constant_hertz: 247.5
+              label: "1JC-F"
+            }
+            integration: 1.0
+            assignment: "C-4"
+          }
+          peaks {
+            chemical_shift_minimum: 128.25
+            chemical_shift_maximum: 128.75
+            multiplicity: "m"
+          }
+          text: "13C{1H,19F} NMR (101 MHz, CDCl3, 25 °C) δ 162.5 (d, 1JC-F = 247.5 Hz, 1C, C-4), 128.75-128.25 (m)"
+        }
       }
     }
   }
