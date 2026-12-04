@@ -24,6 +24,7 @@ are exposed for callers that compose their own pipeline.
 """
 
 import dataclasses
+import logging
 import time
 import uuid
 from collections.abc import Callable, Iterable
@@ -31,7 +32,6 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_compl
 from contextlib import ExitStack
 from functools import partial
 from glob import glob
-from hashlib import md5
 from typing import TypeVar
 
 from sqlalchemy import create_engine
@@ -41,7 +41,6 @@ from tqdm import tqdm
 from uuid6 import uuid7
 
 from ord_schema import parquet
-from ord_schema.logging import get_logger
 from ord_schema.message_helpers import load_message
 from ord_schema.orm import database
 from ord_schema.proto import dataset_pb2
@@ -49,7 +48,7 @@ from ord_schema.proto import dataset_pb2
 _Item = TypeVar("_Item")
 _Result = TypeVar("_Result")
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 STAGES = ("ingest", "derived")
 
@@ -103,9 +102,7 @@ def ingest_dataset(filename: str, *, dsn: str, overwrite: bool) -> str:
         dataset_id = dataset.dataset_id
 
         def compute_md5() -> str:
-            return md5(
-                dataset.SerializeToString(deterministic=True), usedforsecurity=False
-            ).hexdigest()
+            return parquet.dataset_md5(dataset)
 
         def insert(session: Session) -> None:
             database.add_dataset(dataset, session)

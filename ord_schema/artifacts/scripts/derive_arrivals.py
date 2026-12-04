@@ -33,6 +33,7 @@ import argparse
 import functools
 
 from ord_schema.artifacts import arrivals, base, history, projection
+from ord_schema.logging import configure_logging
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -90,4 +91,5 @@ def main(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
+    configure_logging()
     main(parse_args())

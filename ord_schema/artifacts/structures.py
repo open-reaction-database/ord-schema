@@ -82,6 +82,7 @@ dense -- with every derived column null. It can never match a structure query, a
 count of such rows is logged per dataset.
 """
 
+import logging
 import os
 from collections.abc import Iterator
 from typing import Any
@@ -94,9 +95,8 @@ from rdkit.Chem.MolStandardize import rdMolStandardize
 
 from ord_schema import atomic_io
 from ord_schema.artifacts import base, projection
-from ord_schema.logging import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 ARTIFACT = "structures"
 

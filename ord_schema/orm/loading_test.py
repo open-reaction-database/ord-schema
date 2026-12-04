@@ -232,6 +232,28 @@ def test_load_datasets(prepared_engine):
     assert _derived_counts(prepared_engine)["reaction_smiles"] > 0
 
 
+@pytest.mark.parametrize("n_jobs", [1, 2])
+@pytest.mark.parametrize("first", ["pb", "parquet"])
+def test_ingest_md5_is_format_independent(prepared_database, tmp_path, first, n_jobs):
+    """A dataset loaded in one format is unchanged when loaded in the other.
+
+    The second load runs without overwrite, so a differing md5 would fail it.
+    """
+    parquet_path, dataset = _write_parquet_dataset(tmp_path)
+    pb_path = (tmp_path / "dataset.pb.gz").as_posix()
+    message_helpers.save_message(dataset, pb_path)
+    paths = {"pb": pb_path, "parquet": parquet_path}
+    second = "parquet" if first == "pb" else "pb"
+    engine, url = prepared_database()
+    loading.load_datasets(paths[first], url, stages=["ingest"], n_jobs=n_jobs)
+    loading.load_datasets(paths[second], url, stages=["ingest"], n_jobs=n_jobs)
+    with Session(engine) as session:
+        assert database.get_dataset_md5(dataset.dataset_id, session) == (
+            parquet.DatasetView(parquet_path).md5()
+        )
+        assert session.query(Mappers.Reaction).count() == len(dataset.reactions)
+
+
 def test_load_datasets_parquet(prepared_engine, tmp_path):
     """Parquet ingest stores the streaming MD5, reaction count, and Reaction rows."""
     parquet_path, dataset = _write_parquet_dataset(tmp_path)

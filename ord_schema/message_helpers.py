@@ -446,7 +446,9 @@ def _reaction_template_key(mol: Chem.Mol) -> str:
     they came from.
 
     Args:
-        mol: A reaction template.
+        mol: A reaction template, already sanitized if the reaction will be before it
+            is written: sanitizing rewrites a Kekule ring as aromatic, which moves
+            where it sorts.
 
     Returns:
         ``Chem.MolToSmiles(mol)``, wrapped in ``(...)`` when it has more than one
@@ -484,9 +486,9 @@ def reaction_smiles_without_agents(reaction_smiles: str) -> str | None:
         if reaction is None:
             return None
         without_agents = rdChemReactions.ChemicalReaction()
-        for mol in sorted(reaction.GetReactants(), key=_reaction_template_key):
+        for mol in reaction.GetReactants():
             without_agents.AddReactantTemplate(mol)
-        for mol in sorted(reaction.GetProducts(), key=_reaction_template_key):
+        for mol in reaction.GetProducts():
             without_agents.AddProductTemplate(mol)
         if not without_agents.GetNumReactantTemplates():
             return None
@@ -495,7 +497,14 @@ def reaction_smiles_without_agents(reaction_smiles: str) -> str | None:
         # Recorded values are held to the same bar as generated ones; being deposited
         # is not evidence of being well formed.
         _validate_reaction(without_agents)
-        return rdChemReactions.ReactionToCXSmiles(without_agents) or None
+        # Sorted after sanitizing: the parser leaves templates unsanitized, and
+        # sanitizing rewrites a Kekule ring as aromatic, which moves where it sorts.
+        ordered = rdChemReactions.ChemicalReaction()
+        for mol in sorted(without_agents.GetReactants(), key=_reaction_template_key):
+            ordered.AddReactantTemplate(mol)
+        for mol in sorted(without_agents.GetProducts(), key=_reaction_template_key):
+            ordered.AddProductTemplate(mol)
+        return rdChemReactions.ReactionToCXSmiles(ordered) or None
     except (ValueError, RuntimeError):
         # RDKit raises RuntimeError, not ValueError, for a malformed extension block.
         return None
@@ -1523,7 +1532,18 @@ def parse_doi(doi: str) -> str:
         ValueError: if the DOI cannot be parsed.
     """
     # See https://www.doi.org/doi_handbook/2_Numbering.html#2.2.
-    match = re.search(r"(10\.[\d.]+/[a-zA-Z\d.-]+)", doi)
+    # Parentheses are allowed in the suffix (common in older Elsevier DOIs such as
+    # 10.1016/S0022-328X(00)99569-X). A second "/" still ends the match so
+    # URL path junk after the DOI is trimmed.
+    match = re.search(r"(10\.[\d.]+/[a-zA-Z\d.()\-]+)", doi)
     if not match:
         raise ValueError(f"could not parse DOI: {doi}")
-    return match.group(1)
+    # The suffix class accepts ")", so a wrapper such as "(doi:10....)" leaves a
+    # closing parenthesis on the match. Drop trailing ")" characters that were
+    # not opened inside the match only when the source had a "(" before the DOI
+    # (wrapper junk). Bare suffixes such as 10.1234/example) are kept intact.
+    parsed = match.group(1)
+    if "(" in doi[: match.start(1)]:
+        while parsed.endswith(")") and parsed.count(")") > parsed.count("("):
+            parsed = parsed[:-1]
+    return parsed

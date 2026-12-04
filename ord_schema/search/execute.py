@@ -94,6 +94,7 @@ import dataclasses
 import glob
 import hashlib
 import json
+import logging
 import math
 import pathlib
 import re
@@ -118,10 +119,9 @@ from ord_schema.artifacts import (
     projection,
     structures,
 )
-from ord_schema.logging import get_logger
 from ord_schema.search import query
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Structures read per batch while building the library. Bounds peak memory during the
 # build without making the per-batch Python overhead matter.

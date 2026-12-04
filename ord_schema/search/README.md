@@ -402,8 +402,10 @@ including one whose fields are all NULL — which is what lets it answer `forall
 the occurrence index cannot, holding as it does only elements carrying a structure. And
 struct nesting is **kept**, so `percentage.value` is `x.element.percentage.value` here
 and `e0.percentage.value` over the elements: the same path by the same spelling, which is
-what makes the two routes comparable. Removing only the repeated fields is where the size
-goes; the cost was never struct access but the reconstruction of lists of structs.
+what makes the two routes comparable. A sub-message the element leaves unset is NULL on
+both, so `is_null percentage` gives the same answer either way. Removing only the
+repeated fields is where the size goes; the cost was never struct access but the
+reconstruction of lists of structs.
 
 That also decides coverage without a list anybody maintains. A body reaching a field the
 pivot dropped fails to resolve against the pruned element type, so the quantifier falls

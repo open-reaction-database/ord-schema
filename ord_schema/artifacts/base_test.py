@@ -766,7 +766,7 @@ _GOLDEN_OUTPUT = {
     "projection": "09afe4d56bb3f0b27124daf3c1c456518261234a92bb7e1c06eb7673b5539230",
     "structures": "f281e64eebe1cafc3294454bd312b532a8cca5cfecc9ae20d973aa396313282e",
     "arrivals": "d30f6710e8fbf5f2b1d11793c4de66b8d7b3bc3195e9fd83771627ad78f0d432",
-    "pivot": "36fe0c06a17eedcda0938a8b6416d9bd6f1663312d39e4fddab4c4aeebd5657e",
+    "pivot": "437dcdd8507be7fc355940b457062a950cdb21eb3050480dfafc97d618c1126c",
     "occurrences": "d0617c0972b1c054c5f4507760cc53e055eb5cfd1336b0279e700a3c0a8c1118",
 }
 # The RDKit those hashes were derived under. An RDKit upgrade can change canonical

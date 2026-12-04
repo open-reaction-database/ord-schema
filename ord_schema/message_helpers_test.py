@@ -267,6 +267,27 @@ class TestMessageHelpers:
             ("10.1038/s41467-023-42446-5", "10.1038/s41467-023-42446-5"),
             ("10.1038/foo/bar", "10.1038/foo"),
             ("10.1038/foo/bar/", "10.1038/foo"),
+            (
+                "10.1016/S0022-328X(00)99569-X",
+                "10.1016/S0022-328X(00)99569-X",
+            ),
+            (
+                "10.1016/0040-4039(94)88229-0",
+                "10.1016/0040-4039(94)88229-0",
+            ),
+            (
+                "https://doi.org/10.1016/S0040-4039(00)80843-6",
+                "10.1016/S0040-4039(00)80843-6",
+            ),
+            (
+                "(doi:10.1038/s41586-020-2649-2)",
+                "10.1038/s41586-020-2649-2",
+            ),
+            (
+                "(10.1016/S0022-328X(00)99569-X)",
+                "10.1016/S0022-328X(00)99569-X",
+            ),
+            ("10.1234/example)", "10.1234/example)"),
         ],
     )
     def test_parse_doi(self, doi, expected):
@@ -1163,6 +1184,9 @@ def _stereo_groups(reaction_smiles: str):
         "CCO.C[C@H](N)O>CO>C[C@H](N)OCC |o1:4|",
         "(C[C@H](N)O.Cl).BrC>CO>C[C@H](N)OCC |o1:1|",
         "BrC.(C[C@H](N)O.Cl)>CO>C[C@H](N)OCC |o1:3|",
+        # A Kekule ring sorts first as written and after CC... once sanitized.
+        "C1=CC=CC=C1.CC[C@H](F)Cl>O>C |o1:8|",
+        "C>O>C1=CC=CC=C1.CC[C@H](F)Cl |o1:10|",
     ],
 )
 def test_reaction_smiles_without_agents_reindexes_enhanced_stereochemistry(value):
@@ -1176,6 +1200,24 @@ def test_reaction_smiles_without_agents_reindexes_enhanced_stereochemistry(value
     assert "|o1:" in without_agents
     assert _stereo_groups(without_agents) == _stereo_groups(value)
     assert _stereo_groups(value) == [(3, "CHI_TETRAHEDRAL_CCW")]
+
+
+def test_reaction_smiles_without_agents_keeps_a_coordinate_bond_on_its_atoms():
+    # |C:...| numbers atoms and bonds in the same order stereo groups number atoms.
+    # Numbered against the unsanitized order, it names a bond past the end of the
+    # template, and RDKit cannot read the string back.
+    without_agents = message_helpers.reaction_smiles_without_agents(
+        "C1=CC=CC=C1.C[31P](C)(C)->[Pd](Cl)Cl>O>C"
+    )
+    assert without_agents is not None
+    reaction = rdChemReactions.ReactionFromSmarts(without_agents, useSmiles=True)
+    dative = [
+        (bond.GetBeginAtom().GetSymbol(), bond.GetEndAtom().GetSymbol())
+        for mol in reaction.GetReactants()
+        for bond in mol.GetBonds()
+        if bond.GetBondType() == Chem.BondType.DATIVE
+    ]
+    assert dative == [("P", "Pd")]
 
 
 @pytest.mark.parametrize("value", [">>", "CCO>>", ">CO.[Pd]>", ">>CCC"])

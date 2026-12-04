@@ -68,6 +68,7 @@ fetches it, rather than fetching from whichever store the checkout points at.
 
 import dataclasses
 import gzip
+import logging
 import os
 import pathlib
 import re
@@ -89,9 +90,8 @@ from google.protobuf import (
 from google.protobuf.message import Message
 
 from ord_schema import atomic_io
-from ord_schema.logging import get_logger
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Bumped when the walk's definition changes -- which files count, which date is read --
 # so an index walked under the old definition, and every artifact stamped with one,

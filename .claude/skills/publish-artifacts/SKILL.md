@@ -14,6 +14,32 @@ see a dataset the repository does not hold yet, nor anything on the first publis
 `fetch_artifacts` would serve that partial build to every reader.
 `scripts/check_tree.py` closes that gap: **run it before every upload.**
 
+## In GitHub Actions
+
+The **Derive artifacts** workflow
+([`derive_artifacts.yml`](../../../.github/workflows/derive_artifacts.yml)) runs the
+steps below on a fresh runner when dispatched from the Actions tab. It derives into an
+empty tree, so no file is skipped as current, and writes the comparison with the
+published build and the dry run to the run's summary. Its `publish` job then waits on
+the `ord-artifacts` environment: read the summary, confirm any change of schema version
+or RDKit, and approve. The environment requires a reviewer and accepts runs from `main`
+only. The job holds no Hugging Face token: ord-artifacts lists this workflow under
+Settings → Trusted Publishers (repository `open-reaction-database/ord-schema`, branch
+`main`, workflow `derive_artifacts.yml`), and each upload step exchanges the job's
+GitHub OIDC token for an hour-long token that writes to ord-artifacts alone. On the
+standard `ubuntu-latest` runner the derive took 1 h 50 min (2026-12-03, 94 datasets):
+projections 29 min, structures and arrivals 39 min, pivots 42 min, occurrences 12 s.
+
+The index of first commits lives in ord-artifacts at `indexes/arrivals_index.parquet`,
+outside the directories `upload_artifacts` manages. Each run extends the published
+index and publishes it after the build. `rebuild_index` walks from the root instead
+(step 2); a run needs it, or an index pushed by hand, when ord-artifacts holds none.
+Either way the dataset versions come from the Hugging Face mirror, and from GitHub's
+LFS store for any the mirror lacks. `allow_deletes` passes
+`--allow_deletes` to the dry run and the upload; see
+[When the upload refuses to delete](#when-the-upload-refuses-to-delete) for when it is
+meant.
+
 ## Setup
 
 Run everything with the repository's `.venv`, synced with the `search` and `huggingface`
@@ -34,7 +60,14 @@ PREVIOUS=~/ord/artifacts-previous
 
 2. **Walk ord-data's history** into the index of each reaction's first commit. It
    extends the index at `$ARRIVALS_INDEX` from its head, so after the first walk it
-   reads only the commits since.
+   reads only the commits since. With no local index, start from the published one:
+
+   ```sh
+   cp "$(hf download open-reaction-database/ord-artifacts \
+       indexes/arrivals_index.parquet --repo-type=dataset)" $ARRIVALS_INDEX
+   ```
+
+   Then walk:
 
    ```sh
    git -C $ORD_DATA lfs fetch origin $(git -C $ORD_DATA rev-list --first-parent main)
@@ -43,9 +76,9 @@ PREVIOUS=~/ord/artifacts-previous
    ```
 
    The walk reads every version of every dataset file on the chain it walks. The
-   Hugging Face mirror lacks the older versions, so where that fetch reports objects the
-   mirror does not have, as a walk from the root always does, fetch them once from
-   GitHub's LFS store, which costs GitHub bandwidth:
+   Hugging Face mirror holds them all, those replaced before it began on its
+   `github-history` branch. Where that fetch reports objects the mirror does not have,
+   fetch them from GitHub's LFS store, which costs GitHub bandwidth:
 
    ```sh
    git -C $ORD_DATA -c lfs.url=https://github.com/open-reaction-database/ord-data.git/info/lfs \
@@ -108,7 +141,14 @@ PREVIOUS=~/ord/artifacts-previous
 
 7. **Upload,** with the same command minus `--dry_run`, once the user has confirmed: it
    publishes. It needs `hf auth login` or `$HF_TOKEN` with write access, and logs the
-   commit URL.
+   commit URL. Then push the index the build was derived with, so the workflow's next
+   run extends the same walk; an unchanged index makes no commit:
+
+   ```sh
+   hf upload open-reaction-database/ord-artifacts \
+       $ARRIVALS_INDEX indexes/arrivals_index.parquet --repo-type=dataset \
+       --commit-message="Walk ord-data to $(git -C $ORD_DATA rev-parse --short HEAD)"
+   ```
 
 8. **Push the dataset card and license** on the first publish, and whenever
    [`dataset_card.md`](dataset_card.md) or ord-data's `LICENSE` changes. The card is the
