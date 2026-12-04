@@ -170,8 +170,7 @@ V3000 block, which RDKit writes and reads.
 A V3000 block can also record a bond to a π system as a multicenter bond, and RDKit reads
 it, but the SMILES that ORD derives from it attaches the metal to placeholder atoms
 (``*``) rather than to the ligand. Structure search then does not find the ligand bound
-to the metal, so the disconnected SMILES above is still the recommended structure for
-these compounds.
+to the metal, so record these compounds with the disconnected SMILES described above.
 
 Names and CAS numbers
 =====================
