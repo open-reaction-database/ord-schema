@@ -125,8 +125,10 @@ Export reverses the mapping above, with these choices:
 
 - `rxn_id` is the submitted reaction ID when there is one, else `reaction_id`. A reaction with neither is written with an empty `rxn_id`, which SURF readers skip, and a warning.
 - `scale_mol` is the moles of the one input component marked `is_limiting`, or else of the smallest reactant. Each component's equivalents are its moles divided by that scale.
-- `concentration_mol_l` is `scale_mol` over the total solvent volume, and each solvent's fraction is its share of that total. Both are written only when every solvent has a volume.
+- `concentration_mol_l` is `scale_mol` over the total solvent volume, and each solvent's fraction is its share of that total. Both are written only when every solvent has a volume. Without a `scale_mol`, the fractions are still written, but the volumes they came from are reported as dropped.
 - Only the first outcome is written, and only each product's first yield, NMR, and MS.
+- A yield's analysis is written as its details when they read back as the same analysis type, as `isolated` for a weight of isolated species, and otherwise as the type's name, such as `LC`. Details that would read back as another type are reported as dropped, and so is an analysis that no text reads back as, such as `CUSTOM` without details.
+- An NMR or MS cell holds the analysis details. An analysis type the text does not read back as, such as `MSMS`, is reported as dropped.
 - A structure held only as a MolBlock or CXSMILES is written as the SMILES it reads as.
 - Atmospheres and stirring methods are written as their enum names, such as `ARGON`. `UNSPECIFIED` is written as an empty cell.
 - Numbers are written to six significant digits, since ORD stores single-precision floats.
@@ -141,7 +143,7 @@ SURF has no column for these fields, which were dropped:
   ...
 ```
 
-`dataset_to_surf` returns the same counts as `SurfTable.dropped`. Repeated fields and map entries are named without an index or key.
+`dataset_to_surf` returns the same counts as `SurfTable.dropped`. Repeated fields and map entries are named without an index or key. A value that is written keeps its `precision` in the report, since SURF has no column for it.
 
 ### Round trips
 

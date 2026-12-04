@@ -925,6 +925,140 @@ def test_equivalents_need_a_reactant_in_moles():
     assert table.dropped["inputs.components.amount.moles.value"] == 1
 
 
+def test_solvent_volume_without_a_concentration_is_reported():
+    reaction = reaction_pb2.Reaction(reaction_id="r")
+    reactant = reaction.inputs["a"].components.add(reaction_role=_Role.REACTANT)
+    reactant.identifiers.add(type=_Identifier.SMILES, value="CCO")
+    reactant.amount.mass.CopyFrom(
+        reaction_pb2.Mass(value=46, units=reaction_pb2.Mass.MILLIGRAM)
+    )
+    solvent = reaction.inputs["a"].components.add(reaction_role=_Role.SOLVENT)
+    solvent.identifiers.add(type=_Identifier.SMILES, value="O")
+    solvent.amount.volume.CopyFrom(
+        reaction_pb2.Volume(value=10, units=reaction_pb2.Volume.MILLILITER)
+    )
+    table = surf.dataset_to_surf(dataset_pb2.Dataset(reactions=[reaction]))
+    (row,) = table.rows
+    assert row["solvent_1_fraction"] == "1"
+    assert "concentration_mol_l" not in row
+    assert table.dropped == {
+        "inputs.components.amount.mass.units": 1,
+        "inputs.components.amount.mass.value": 1,
+        "inputs.components.amount.volume.units": 1,
+        "inputs.components.amount.volume.value": 1,
+    }
+
+
+def test_amount_precision_is_reported():
+    reaction = _ord_reaction()
+    reaction.inputs["substrate"].components[0].amount.moles.precision = 0.1
+    reaction.inputs["solvent"].components[0].amount.volume.precision = 0.5
+    table = surf.dataset_to_surf(dataset_pb2.Dataset(reactions=[reaction]))
+    assert table.dropped["inputs.components.amount.moles.precision"] == 1
+    assert table.dropped["inputs.components.amount.volume.precision"] == 1
+    assert "inputs.components.amount.moles.value" not in table.dropped
+    assert "inputs.components.amount.volume.value" not in table.dropped
+
+
+def _measured_reaction(
+    measurement_type: int, analysis: reaction_pb2.Analysis
+) -> reaction_pb2.Reaction:
+    """Returns a reaction whose one product has one measurement citing ``analysis``."""
+    reaction = reaction_pb2.Reaction(reaction_id="r")
+    outcome = reaction.outcomes.add()
+    product = outcome.products.add()
+    product.identifiers.add(type=_Identifier.SMILES, value="CC=O")
+    measurement = product.measurements.add(type=measurement_type, analysis_key="a")
+    if measurement_type == reaction_pb2.ProductMeasurement.YIELD:
+        measurement.percentage.value = 75
+    outcome.analyses["a"].CopyFrom(analysis)
+    return reaction
+
+
+@pytest.mark.parametrize(
+    ("analysis", "yield_type", "dropped"),
+    [
+        # Details that read back as the same analysis are written as they are.
+        (_Analysis(type=_Analysis.LC, details="HPLC"), "HPLC", {}),
+        (_Analysis(type=_Analysis.CUSTOM, details="mass balance"), "mass balance", {}),
+        (
+            _Analysis(type=_Analysis.WEIGHT, is_of_isolated_species=True),
+            "isolated",
+            {},
+        ),
+        (_Analysis(type=_Analysis.WEIGHT), "WEIGHT", {}),
+        # Details describing the method's settings would read back as CUSTOM.
+        (
+            _Analysis(type=_Analysis.LC, details="C18 column, water/MeCN gradient"),
+            "LC",
+            {"outcomes.analyses.details": 1},
+        ),
+        (
+            _Analysis(type=_Analysis.LC, is_of_isolated_species=True),
+            "LC",
+            {"outcomes.analyses.is_of_isolated_species": 1},
+        ),
+        # No text reads back as a CUSTOM type without details, or as UNSPECIFIED.
+        (
+            _Analysis(type=_Analysis.CUSTOM),
+            None,
+            {
+                "outcomes.analyses.type": 1,
+                "outcomes.products.measurements.analysis_key": 1,
+            },
+        ),
+        (
+            _Analysis(details="HPLC"),
+            None,
+            {
+                "outcomes.analyses.details": 1,
+                "outcomes.products.measurements.analysis_key": 1,
+            },
+        ),
+    ],
+)
+def test_yield_type_export_keeps_the_analysis_type(analysis, yield_type, dropped):
+    reaction = _measured_reaction(reaction_pb2.ProductMeasurement.YIELD, analysis)
+    table = surf.dataset_to_surf(dataset_pb2.Dataset(reactions=[reaction]))
+    (row,) = table.rows
+    assert row.get("product_1_yieldtype") == yield_type
+    assert table.dropped == dropped
+    if yield_type is not None:
+        restored = _reaction(row).outcomes[0].analyses["product_1_yield"]
+        assert restored.type == analysis.type
+        if "outcomes.analyses.is_of_isolated_species" not in dropped:
+            assert restored.is_of_isolated_species == analysis.is_of_isolated_species
+
+
+@pytest.mark.parametrize(
+    ("analysis", "column", "dropped"),
+    [
+        (_Analysis(type=_Analysis.HRMS, details="HRMS found 45.0335"), "ms", {}),
+        (
+            _Analysis(
+                type=_Analysis.HRMS,
+                details="HRMS found 45.0335",
+                is_of_isolated_species=True,
+            ),
+            "ms",
+            {"outcomes.analyses.is_of_isolated_species": 1},
+        ),
+        (
+            _Analysis(type=_Analysis.MSMS, details="m/z 45.0"),
+            "ms",
+            {"outcomes.analyses.type": 1},
+        ),
+        (_Analysis(type=_Analysis.NMR_1H, details="1H NMR δ 9.79 (q)"), "nmr", {}),
+    ],
+)
+def test_identity_export_reports_what_the_text_cannot_carry(analysis, column, dropped):
+    reaction = _measured_reaction(reaction_pb2.ProductMeasurement.IDENTITY, analysis)
+    table = surf.dataset_to_surf(dataset_pb2.Dataset(reactions=[reaction]))
+    (row,) = table.rows
+    assert row[f"product_1_{column}"] == analysis.details
+    assert table.dropped == dropped
+
+
 def test_export_reports_a_reaction_without_an_id(caplog):
     with caplog.at_level(logging.WARNING):
         table = surf.dataset_to_surf(

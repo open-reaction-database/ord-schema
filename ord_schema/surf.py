@@ -992,17 +992,32 @@ def _map_yield(
     measurement.analysis_key = key
     analysis = outcome.analyses[key]
     analysis.details = yield_type
-    normalized = _keyword(yield_type).upper()
+    analysis.type, isolated = _yield_analysis(yield_type)
+    if isolated:
+        analysis.is_of_isolated_species = True
+
+
+def _yield_analysis(text: str) -> tuple[int, bool]:
+    """Returns the analysis type a yieldtype cell names, and whether it is isolated.
+
+    Export relies on this to tell which cell text reads back as a given analysis.
+    """
+    normalized = _keyword(text).upper()
     if normalized.lower() in _YIELD_ANALYSES:
-        analysis.type = _YIELD_ANALYSES[normalized.lower()]
-        if analysis.type == _Analysis.WEIGHT:
-            analysis.is_of_isolated_species = True
-    elif normalized in _ANALYSIS_NAMES:
-        analysis.type = _Analysis.AnalysisType.Value(normalized)
-    elif "NMR" in normalized:
-        analysis.type = _nmr_type(yield_type)
-    else:
-        analysis.type = _Analysis.CUSTOM
+        analysis_type = _YIELD_ANALYSES[normalized.lower()]
+        return analysis_type, analysis_type == _Analysis.WEIGHT
+    if normalized in _ANALYSIS_NAMES:
+        return _Analysis.AnalysisType.Value(normalized), False
+    if "NMR" in normalized:
+        return _nmr_type(text), False
+    return _Analysis.CUSTOM, False
+
+
+def _identity_analysis_type(field: str, text: str) -> int:
+    """Returns the analysis type of a product's ``nmr`` or ``ms`` cell."""
+    if field == "nmr":
+        return _nmr_type(text)
+    return _Analysis.HRMS if "HRMS" in text.upper() else _Analysis.MS
 
 
 def _nmr_type(text: str) -> int:
@@ -1031,11 +1046,9 @@ def _map_characterization(
         if not text:
             continue
         key = f"product_{index}_{field}"
-        if field == "nmr":
-            analysis_type = _nmr_type(text)
-        else:
-            analysis_type = _Analysis.HRMS if "HRMS" in text.upper() else _Analysis.MS
-        outcome.analyses[key].CopyFrom(_Analysis(type=analysis_type, details=text))
+        outcome.analyses[key].CopyFrom(
+            _Analysis(type=_identity_analysis_type(field, text), details=text)
+        )
         product.measurements.add(
             type=reaction_pb2.ProductMeasurement.IDENTITY, analysis_key=key
         )
@@ -1313,12 +1326,21 @@ def _export_inputs(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> None
             if solvent_volumes:
                 liters = dict(solvent_volumes)[column]
                 row[f"{column}_fraction"] = _format_number(liters / total_volume)
-                component.amount.ClearField("volume")
+                # A fraction alone gives no volume back; with scale_mol and
+                # concentration_mol_l it does.
+                if "concentration_mol_l" in row:
+                    _clear_value(component.amount.volume)
         elif scale is not None:
             moles = _converted(component.amount.moles, "mol")
             if moles is not None:
                 row[f"{column}_eq"] = _format_number(moles / scale)
-                component.amount.ClearField("moles")
+                _clear_value(component.amount.moles)
+
+
+def _clear_value(message: ord_schema.UnitMessage) -> None:
+    """Clears a value and its units, leaving any precision for the dropped report."""
+    message.ClearField("value")
+    message.ClearField("units")
 
 
 def _scale(components: list[tuple[str, reaction_pb2.Compound]]) -> float | None:
@@ -1395,17 +1417,18 @@ def _export_outcome(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> Non
         row["time_h"] = _format_number(hours)
         outcome.reaction_time.ClearField("value")
         outcome.reaction_time.ClearField("units")
-    used_analyses: set[str] = set()
+    # Analysis fields some written cell carries back, by analysis key. They are
+    # cleared once every product is written, as products may share an analysis.
+    preserved: dict[str, set[str]] = collections.defaultdict(set)
     for index, product in enumerate(outcome.products, start=1):
         column = f"product_{index}"
         _export_compound(product, column, row)
         if product.reaction_role in (_ReactionRole.UNSPECIFIED, _ReactionRole.PRODUCT):
             product.ClearField("reaction_role")
-        _export_measurements(outcome, product, column, row, used_analyses)
-    for key in used_analyses:
-        analysis = outcome.analyses[key]
-        for field in ("type", "details", "is_of_isolated_species"):
-            analysis.ClearField(field)
+        _export_measurements(outcome, product, column, row, preserved)
+    for key, fields in preserved.items():
+        for field in fields:
+            outcome.analyses[key].ClearField(field)
 
 
 def _export_measurements(
@@ -1413,12 +1436,22 @@ def _export_measurements(
     product: reaction_pb2.ProductCompound,
     column: str,
     row: dict[str, str],
-    used_analyses: set[str],
+    preserved: dict[str, set[str]],
 ) -> None:
-    """Writes the first yield and the NMR and MS text of one product."""
+    """Writes the first yield and the NMR and MS text of one product.
+
+    Args:
+        outcome: Outcome that holds ``product`` and its analyses.
+        product: Product to write; the measurement fields written are cleared.
+        column: Column prefix for the product, such as ``product_1``.
+        row: Row to write into.
+        preserved: Analysis fields a written cell carries, by analysis key; the
+            caller clears them.
+    """
     for measurement in list(product.measurements):
-        analysis = outcome.analyses.get(measurement.analysis_key)
-        written = False
+        key = measurement.analysis_key
+        analysis = outcome.analyses.get(key) if key else None
+        cell = ""
         if (
             measurement.type == reaction_pb2.ProductMeasurement.YIELD
             and measurement.HasField("percentage")
@@ -1426,9 +1459,14 @@ def _export_measurements(
         ):
             row[f"{column}_yield"] = _format_number(measurement.percentage.value)
             measurement.percentage.ClearField("value")
-            if analysis is not None:
-                row[f"{column}_yieldtype"] = _yield_type(analysis)
-            written = True
+            measurement.ClearField("type")
+            if analysis is None:
+                continue
+            text, fields = _export_yield_type(analysis)
+            if text:
+                cell = f"{column}_yieldtype"
+                row[cell] = text
+                preserved[key] |= fields
         elif (
             measurement.type == reaction_pb2.ProductMeasurement.IDENTITY
             and analysis is not None
@@ -1441,23 +1479,58 @@ def _export_measurements(
                 if analysis.type in _MS_ANALYSES
                 else None
             )
-            if field is not None and f"{column}_{field}" not in row:
-                row[f"{column}_{field}"] = analysis.details
-                written = True
-        if written:
+            if field is None or f"{column}_{field}" in row:
+                continue
+            cell = f"{column}_{field}"
+            row[cell] = analysis.details
             measurement.ClearField("type")
-            if analysis is not None:
-                used_analyses.add(measurement.analysis_key)
+            preserved[key].add("details")
+            if _identity_analysis_type(field, analysis.details) == analysis.type:
+                preserved[key].add("type")
+        if cell:
             measurement.ClearField("analysis_key")
 
 
-def _yield_type(analysis: reaction_pb2.Analysis) -> str:
-    """Returns the SURF yield type an analysis describes."""
+def _export_yield_type(analysis: reaction_pb2.Analysis) -> tuple[str, set[str]]:
+    """Returns the yieldtype cell for an analysis and the fields that cell carries.
+
+    The cell is the analysis details when they read back as the same analysis, and
+    otherwise a name for its type. Details that would read back as another type are
+    left for the dropped report rather than written.
+
+    Args:
+        analysis: Analysis a yield measurement cites; it is not modified.
+
+    Returns:
+        The cell text, empty when no text reads back as the analysis type, and the
+        analysis fields that reading the text back restores.
+    """
+    candidates = []
     if analysis.details:
-        return analysis.details
+        candidates.append(analysis.details)
     if analysis.type == _Analysis.WEIGHT:
-        return "isolated"
-    return _Analysis.AnalysisType.Name(analysis.type)
+        candidates.append("isolated")
+    if analysis.type not in (_Analysis.UNSPECIFIED, _Analysis.CUSTOM):
+        candidates.append(_Analysis.AnalysisType.Name(analysis.type))
+    isolated = (
+        analysis.is_of_isolated_species
+        if analysis.HasField("is_of_isolated_species")
+        else None
+    )
+    readings = {text: _yield_analysis(text) for text in candidates}
+    matching = [text for text in candidates if readings[text][0] == analysis.type]
+    # Prefer text that also restores is_of_isolated_species, which import sets only
+    # to True.
+    exact = [text for text in matching if (readings[text][1] or None) == isolated]
+    if not matching:
+        return "", set()
+    text = (exact or matching)[0]
+    fields = {"type"}
+    if text == analysis.details:
+        fields.add("details")
+    if (readings[text][1] or None) == isolated:
+        fields.add("is_of_isolated_species")
+    return text, fields
 
 
 def _format_number(value: float) -> str:
