@@ -14,8 +14,8 @@
 
 r"""Converts between ORD Datasets and text files of reaction SMILES or CXSMILES.
 
-The direction follows ``--input``: an ORD Dataset (``.pb``, ``.pbtxt``, ``.json``,
-``.parquet``, optionally gzipped) is exported, and anything else is imported.
+The direction follows ``--input``: an ORD Dataset (``.pb``, ``.pbtxt``, or ``.json``,
+optionally gzipped, or ``.parquet``) is exported, and anything else is imported.
 
 **Import** reads one reaction per line, written
 ``<reaction SMILES>[ |<CXSMILES extension>|][<whitespace><title>]``. Blank lines and
@@ -79,11 +79,13 @@ EXPORT_LOSS_NOTE = (
     "left out."
 )
 
-# Dataset suffixes that datasets.load_dataset and datasets.save_dataset understand.
-_DATASET_SUFFIXES = frozenset(
-    {message_format.value for message_format in message_helpers.MessageFormat}
-    | {".parquet"}
+# Dataset suffixes that datasets.load_dataset and datasets.save_dataset read and write
+# gzipped as well as plain. Parquet is the other dataset format, and it has no gzipped
+# form.
+_MESSAGE_SUFFIXES = frozenset(
+    message_format.value for message_format in message_helpers.MessageFormat
 )
+_DATASET_FORMATS = ".pb, .pbtxt, or .json, optionally gzipped, or .parquet"
 
 # Roles generate_reaction_smiles writes: reactants, agents, and products. UNSPECIFIED
 # reads as a reactant or a product there, so it counts as written here too.
@@ -536,9 +538,16 @@ def write_reaction_smiles_file(
 def is_dataset_path(path: str | pathlib.Path) -> bool:
     """Returns whether a path names a serialized ORD Dataset, judged by its suffix."""
     suffixes = pathlib.Path(path).suffixes
-    if suffixes and suffixes[-1] == ".gz":
+    if suffixes[-1:] == [".parquet"]:
+        return True
+    if suffixes[-1:] == [".gz"]:
         suffixes = suffixes[:-1]
-    return bool(suffixes) and suffixes[-1] in _DATASET_SUFFIXES
+    return bool(suffixes) and suffixes[-1] in _MESSAGE_SUFFIXES
+
+
+def _is_gzipped_parquet(path: pathlib.Path) -> bool:
+    """Returns whether a path ends in ``.parquet.gz``, which no dataset reader takes."""
+    return path.suffixes[-2:] == [".parquet", ".gz"]
 
 
 def add_conversion_arguments(parser: argparse.ArgumentParser) -> None:
@@ -551,8 +560,7 @@ def add_conversion_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--output",
         required=True,
-        help="File to write: an ORD Dataset when importing (.pb, .pbtxt, .json, "
-        ".parquet, optionally .gz).",
+        help=f"File to write: an ORD Dataset when importing ({_DATASET_FORMATS}).",
     )
     group = parser.add_argument_group("import options")
     group.add_argument("--name", default="", help="Dataset name.")
@@ -643,6 +651,10 @@ def run(
     if not input_path.is_file():
         logger.error("Input file not found: %s", input_path)
         sys.exit(1)
+    for path in (input_path, output_path):
+        if _is_gzipped_parquet(path):
+            logger.error("Parquet datasets cannot be gzipped: %s", path)
+            sys.exit(1)
     if is_dataset_path(input_path):
         if is_dataset_path(output_path):
             logger.error("Exactly one of --input and --output must be an ORD Dataset")
@@ -663,8 +675,8 @@ def run(
         return
     if not is_dataset_path(output_path):
         logger.error(
-            "--output must be an ORD Dataset (.pb, .pbtxt, .json, .parquet) when "
-            "--input is not one: %s",
+            "--output must be an ORD Dataset (%s) when --input is not one: %s",
+            _DATASET_FORMATS,
             output_path,
         )
         sys.exit(1)

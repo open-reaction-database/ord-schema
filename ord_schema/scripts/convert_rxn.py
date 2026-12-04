@@ -14,8 +14,8 @@
 
 r"""Converts between ORD Datasets and MDL RXN files or RDfiles.
 
-The direction follows ``--input``: an ORD Dataset (``.pb``, ``.pbtxt``, ``.json``,
-``.parquet``, optionally gzipped) is exported, and anything else is imported.
+The direction follows ``--input``: an ORD Dataset (``.pb``, ``.pbtxt``, or ``.json``,
+optionally gzipped, or ``.parquet``) is exported, and anything else is imported.
 
 **Import** reads a single RXN block (V2000 or V3000) or an RDfile of reaction records,
 telling them apart by content. Each reaction becomes a skeleton Reaction: reactants and

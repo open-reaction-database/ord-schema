@@ -395,7 +395,9 @@ def test_write_reaction_smiles_file_skips_unwritable(tmp_path, caplog):
         ("dataset.txtpb", True),
         ("dataset.binpb", True),
         ("dataset.json", True),
+        ("dataset.json.gz", True),
         ("dataset.parquet", True),
+        ("dataset.parquet.gz", False),
         ("reactions.smi", False),
         ("reactions.txt", False),
         ("reactions.rdf", False),
@@ -476,12 +478,15 @@ def test_main_export(tmp_path, caplog):
         ("dataset.pbtxt", "other.pb", r"Exactly one of --input and --output"),
         ("reactions.smi", "reactions.txt", r"--output must be an ORD Dataset"),
         ("missing.smi", "dataset.pb", r"Input file not found"),
+        ("reactions.smi", "dataset.parquet.gz", r"Parquet datasets cannot be gzipped"),
+        ("dataset.parquet.gz", "reactions.smi", r"Parquet datasets cannot be gzipped"),
     ],
 )
 def test_main_rejects_paths(tmp_path, caplog, input_name, output_name, match):
     if input_name != "missing.smi":
         datasets.save_dataset(dataset_pb2.Dataset(), tmp_path / "dataset.pbtxt")
         (tmp_path / "reactions.smi").write_text("CC>>CO\n")
+        (tmp_path / "dataset.parquet.gz").write_bytes(b"")
     args = convert_reaction_smiles.parse_args(
         ["--input", str(tmp_path / input_name), "--output", str(tmp_path / output_name)]
     )

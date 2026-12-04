@@ -11,8 +11,8 @@ reaction formats:
   or V3000) and RDfiles (any number of reactions, with data fields).
 
 Both take ``--input`` and ``--output``. When ``--input`` is an ORD dataset (``.pb``,
-``.pbtxt``, ``.json``, or ``.parquet``, optionally gzipped) the reactions are exported;
-otherwise the file is imported and ``--output`` must be a dataset.
+``.pbtxt``, or ``.json``, optionally gzipped, or ``.parquet``) the reactions are
+exported; otherwise the file is imported and ``--output`` must be a dataset.
 
 These formats describe structures and reaction roles and little else, so an import gives
 skeleton reactions to fill in, and an export keeps only what the format can hold.
