@@ -4,7 +4,7 @@ Upgrading from an earlier release
 
 Data written with an earlier release of
 `ord-schema <https://pypi.org/project/ord-schema/>`__, and code written against one,
-can need changes to work with the current release. This page describes how to bring a
+may need changes to work with the current release. This page describes how to bring a
 dataset forward and lists the changes that break data or code, each with the pull
 request that made it. The
 `releases <https://github.com/open-reaction-database/ord-schema/releases>`__ page has
@@ -14,9 +14,9 @@ the notes for every release.
 Upgrading a dataset
 *******************
 
-Binary and text files record fields differently. ``.pb`` and ``.binpb`` files store the
-*numbers* of fields and enum values, while ``.pbtxt``, ``.txtpb``, and ``.json`` files
-store their *names*. A renamed field or enum value keeps its number, so a binary file
+Binary and text files record fields differently. ``.pb`` and ``.binpb`` files, gzipped
+or not, store the *numbers* of fields and enum values, while ``.pbtxt``, ``.txtpb``, and
+``.json`` files store their *names*. A renamed field or enum value keeps its number, so a binary file
 written by an earlier release reads under the current one, with the new names. A text
 file that spells an old name fails to parse::
 
@@ -30,12 +30,16 @@ To upgrade a dataset:
 
 #. If the dataset is a text file, convert it to binary with the release that wrote it.
    Install that release in an environment of its own, under a Python version it
-   supports (see the *Install* rows below):
+   supports (see the *Install* rows below); 0.3.37, for example, installs under
+   Python 3.10:
 
    .. code-block:: bash
 
-      $ python -m venv old-ord-schema
+      $ python3.10 -m venv old-ord-schema
       $ old-ord-schema/bin/pip install "ord-schema==0.3.37"
+
+   Releases 0.3.28 through 0.3.81 depend on ``psycopg2``, whose build from source
+   needs PostgreSQL's ``pg_config`` on ``PATH``.
 
    Then load the file and save it as binary with that environment's Python:
 
@@ -198,9 +202,9 @@ and *ORM* rows change ``ord_schema.orm``.
      - :pr:`737`
    * - 0.5.7
      - ORM
-     - ``add_datasets`` streams ``.parquet`` inputs. The first load of a dataset as
-       Parquet after loading it from ``.pb.gz`` reads as a change to its content, and
-       needs ``--overwrite``.
+     - ``add_datasets`` streams ``.parquet`` inputs. Until 0.10.2, which hashes every
+       format the same way, the first load of a dataset as Parquet after loading it
+       from ``.pb.gz`` reads as a change to its content, and needs ``--overwrite``.
      - :pr:`803`
    * - 0.6.0
      - Install
@@ -234,8 +238,8 @@ and *ORM* rows change ``ord_schema.orm``.
      - :pr:`847`
    * - 0.7.0
      - Install
-     - Optional dependencies move to extras, and a missing one raises ``ImportError``
-       where it is used: ``huggingface`` for ``fetch_dataset``, which moves to
+     - Optional dependencies moved to extras, and a missing one raises ``ImportError``
+       where it is used: ``huggingface`` for ``fetch_dataset``, which moved to
        ``ord_schema.huggingface``, and ``orm`` for ``ord_schema.orm``. Install them as
        ``pip install "ord-schema[huggingface,orm]"``.
      - :pr:`846`
@@ -248,7 +252,7 @@ and *ORM* rows change ``ord_schema.orm``.
      - :pr:`859`, :pr:`875`, :pr:`877`
    * - 0.8.1
      - Python
-     - The deprecated aliases from 0.6.29 to 0.6.31 are removed: the
+     - Deprecated aliases from 0.6.29 through 0.6.31 removed: the
        ``ord_schema.parquet_dataset`` module, the ``read_*`` and ``write_*``
        functions, ``message_helpers.write_dataset`` (use
        ``datasets.save_dataset``), ``resolvers.name_resolve``, and the ``--input``
@@ -256,7 +260,7 @@ and *ORM* rows change ``ord_schema.orm``.
      - :pr:`909`
    * - 0.8.1
      - Python
-     - ``process_dataset.py``, the submission pipeline, moves to the
+     - ``process_dataset.py``, the submission pipeline, moved to the
        `ord-data <https://github.com/open-reaction-database/ord-data>`__ repository.
      - :pr:`908`
    * - 0.8.3
@@ -266,11 +270,11 @@ and *ORM* rows change ``ord_schema.orm``.
      - :pr:`934`
    * - 0.9.0
      - Python
-     - ``ord_schema.frozen_message`` is removed.
+     - ``ord_schema.frozen_message`` removed.
      - :pr:`941`
    * - 0.9.0
      - ORM
-     - Reaction classification is removed, with the ``--classify_reactions`` and
+     - Reaction classification removed, with the ``--classify_reactions`` and
        ``--classify_jobs`` flags of ``add_datasets`` and the ``reaction-class`` extra.
      - :pr:`978`
    * - 0.9.2
@@ -304,9 +308,9 @@ and *ORM* rows change ``ord_schema.orm``.
      - :pr:`1215`
    * - 0.10.2
      - ORM
-     - A dataset's ``md5`` is computed the same way for every format. A dataset
-       loaded from ``.pb.gz`` or ``.pbtxt`` by an earlier release reads as changed
-       when loaded again from those formats, and needs ``--overwrite`` once.
+     - A dataset's ``md5`` is computed the same way for every format. A dataset that
+       an earlier release loaded from a format other than Parquet reads as changed the
+       next time it is loaded, and needs ``--overwrite`` once.
      - :pr:`1216`
 
 Since 0.9.0, CI runs ``buf breaking`` with its ``FILE`` rules against ``main``
