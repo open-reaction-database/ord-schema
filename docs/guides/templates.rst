@@ -73,6 +73,10 @@ Step 2: Mark the variable fields in the template
 
       Here's the `templated version <https://gist.github.com/skearnes/1e822a599c07df924f7320352103865b#file-reaction_template-pbtxt>`_ of the earlier example.
 
+      A placeholder outside quotes can also stand for a whole quantity: with
+      ``reaction_time: $time$``, a cell such as ``2 h`` or ``30 min`` fills the
+      ``Time`` message, units included. See :ref:`repeated-submessages` for an example.
+
 ********************************************
 Step 3: Prepare the accompanying spreadsheet
 ********************************************
@@ -115,3 +119,86 @@ Step 4: Enumerate the dataset
 
         We have provided a `script <https://github.com/Open-Reaction-Database/ord-schema/blob/main/ord_schema/scripts/enumerate_dataset.py>`_
         for programmatically enumerating a dataset from a template and spreadsheet.
+
+.. _repeated-submessages:
+
+*****************************************
+Repeated sub-messages within one reaction
+*****************************************
+
+Some data describe one reaction many times over: yields at each time point of a kinetics
+run, observations as the reaction proceeds, or a logged temperature or pressure. The same
+placeholders fill these. The template describes one element of a repeated field rather
+than a whole reaction, and each spreadsheet row adds one element to a single reaction.
+
+For a kinetics run, write a template for one ``ReactionOutcome``:
+
+.. code-block::
+
+    reaction_time: $time$
+    analyses {
+      key: "lc"
+      value { type: LC }
+    }
+    products {
+      identifiers { type: SMILES value: "CC=O" }
+      measurements {
+        analysis_key: "lc"
+        type: YIELD
+        percentage { value: $aldehyde_yield$ }
+      }
+    }
+    products {
+      identifiers { type: SMILES value: "CC(=O)O" }
+      measurements {
+        analysis_key: "lc"
+        type: YIELD
+        percentage { value: $acid_yield$ }
+      }
+    }
+
+and a spreadsheet with one row per time point:
+
+.. code-block:: text
+
+    time,aldehyde_yield,acid_yield
+    5 min,12.5,
+    30 min,48.0,2.5
+    2 h,71.0,9.0
+
+``reaction_time: $time$`` stands for the whole ``Time`` message: a placeholder outside
+quotes whose cell holds a number with units, such as ``5 min`` or ``25 °C``, is read into
+the message for that quantity. ``reaction_time { value: $minutes$ units: MINUTE }`` works
+too, with plain numbers in the column.
+
+A blank cell removes the innermost element of a repeated field that holds it. Above, the
+first outcome keeps the acetic acid product but has no yield for it. A blank cell outside
+every repeated field clears the field that holds it, such as ``reaction_time``.
+
+Add the outcomes to a reaction in a notebook, passing the path to the repeated field:
+
+.. code-block:: python
+
+    import pathlib
+
+    from ord_schema import message_helpers, templating
+    from ord_schema.proto import reaction_pb2
+
+    reaction = message_helpers.load_message("reaction.pbtxt", reaction_pb2.Reaction)
+    template = pathlib.Path("outcome_template.pbtxt").read_text()
+    df = templating.load_spreadsheet("kinetics.csv")
+    reaction = templating.add_submessages(reaction, "outcomes", template, df)
+
+or with the
+`script <https://github.com/open-reaction-database/ord-schema/blob/main/ord_schema/scripts/enumerate_submessages.py>`_:
+
+.. code-block:: bash
+
+    python -m ord_schema.scripts.enumerate_submessages --reaction=reaction.pbtxt \
+        --field=outcomes --template=outcome_template.pbtxt \
+        --spreadsheet=kinetics.csv --output=reaction_with_outcomes.pbtxt
+
+New elements follow any already in the field, and the extended reaction is validated.
+Other repeated fields work the same way: ``observations`` takes one
+``ReactionObservation`` per row, and ``conditions.temperature.measurements`` or
+``conditions.pressure.measurements`` one measurement per row.
