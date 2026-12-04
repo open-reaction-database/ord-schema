@@ -27,12 +27,12 @@ _EDITOR_DUPLICATE_ID = "duplicate-submitted-1_fedcba9876543210fedcba9876543210"
 
 
 def _submitter_ids(reaction: reaction_pb2.Reaction) -> list[str]:
-    """Returns the values of the reaction's SUBMITTER_REACTION_ID identifiers."""
+    """Returns the values of the reaction's SUBMITTED_REACTION_ID identifiers."""
     return [
         identifier.value
         for identifier in reaction.identifiers
         if identifier.type == reaction_pb2.ReactionIdentifier.CUSTOM
-        and identifier.details == updates.SUBMITTER_REACTION_ID_DETAILS
+        and identifier.details == updates.SUBMITTED_REACTION_ID_DETAILS
     ]
 
 
@@ -83,7 +83,7 @@ def _check_mixed_dataset(
     assert [len(r.provenance.record_modified) for r in reactions] == [0, 1, 1, 1, 1, 1]
     for reaction, submitter_ids in zip(reactions[1:], expected[1:], strict=True):
         details = reaction.provenance.record_modified[0].details
-        assert (updates.SUBMITTER_REACTION_ID_DETAILS in details) == bool(submitter_ids)
+        assert (updates.SUBMITTED_REACTION_ID_DETAILS in details) == bool(submitter_ids)
 
 
 class TestUpdateDataset:
@@ -311,7 +311,7 @@ class TestApplyReactionUpdates:
         assert reaction.reaction_id == _CANONICAL_ID
         assert list(reaction.identifiers) == [
             reaction_pb2.ReactionIdentifier(
-                type="CUSTOM", details="SUBMITTER_REACTION_ID", value="submitted-1"
+                type="CUSTOM", details="SUBMITTED_REACTION_ID", value="submitted-1"
             )
         ]
         assert not validations.validate_message(
@@ -319,32 +319,32 @@ class TestApplyReactionUpdates:
         ).errors
         assert reaction.provenance.record_modified[0].details == (
             "Automatic updates from the submission pipeline. The replaced"
-            " reaction_id is kept as a SUBMITTER_REACTION_ID identifier."
+            " reaction_id is kept as a SUBMITTED_REACTION_ID identifier."
         )
 
     def test_keep_submitter_ids_does_not_duplicate(self):
         reaction = reaction_pb2.Reaction(reaction_id="submitted-1")
         reaction.identifiers.add(
-            type="CUSTOM", details="SUBMITTER_REACTION_ID", value="submitted-1"
+            type="CUSTOM", details="SUBMITTED_REACTION_ID", value="submitted-1"
         )
         updates.apply_reaction_updates(
             reaction, new_id=_CANONICAL_ID, keep_submitter_ids=True
         )
         assert _submitter_ids(reaction) == ["submitted-1"]
-        assert "SUBMITTER_REACTION_ID" in reaction.provenance.record_modified[0].details
+        assert "SUBMITTED_REACTION_ID" in reaction.provenance.record_modified[0].details
 
     @pytest.mark.parametrize(
         "existing",
         [
             reaction_pb2.ReactionIdentifier(
-                type="CUSTOM", details="SUBMITTER_REACTION_ID", value="earlier"
+                type="CUSTOM", details="SUBMITTED_REACTION_ID", value="earlier"
             ),
             reaction_pb2.ReactionIdentifier(
                 type="CUSTOM", details="lab notebook", value="submitted-1"
             ),
             reaction_pb2.ReactionIdentifier(
                 type="REACTION_TYPE",
-                details="SUBMITTER_REACTION_ID",
+                details="SUBMITTED_REACTION_ID",
                 value="submitted-1",
             ),
         ],
@@ -358,7 +358,7 @@ class TestApplyReactionUpdates:
         assert list(reaction.identifiers) == [
             existing,
             reaction_pb2.ReactionIdentifier(
-                type="CUSTOM", details="SUBMITTER_REACTION_ID", value="submitted-1"
+                type="CUSTOM", details="SUBMITTED_REACTION_ID", value="submitted-1"
             ),
         ]
 

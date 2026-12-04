@@ -34,7 +34,7 @@ _EDITOR_DUPLICATE_ID_RE = re.compile("^duplicate-.*[-_][0-9a-f]{32}$")
 
 # ``ReactionIdentifier.details`` of the CUSTOM identifier that keeps a submitter's
 # replaced reaction_id.
-SUBMITTER_REACTION_ID_DETAILS = "SUBMITTER_REACTION_ID"
+SUBMITTED_REACTION_ID_DETAILS = "SUBMITTED_REACTION_ID"
 
 
 def assign_dataset_id(
@@ -118,7 +118,7 @@ def _keep_submitter_reaction_id(reaction: reaction_pb2.Reaction) -> bool:
     """Records the reaction's current reaction_id as a submitter identifier.
 
     The identifier is ``CUSTOM`` with ``details`` set to
-    ``SUBMITTER_REACTION_ID_DETAILS``, and is not added again when an identical one
+    ``SUBMITTED_REACTION_ID_DETAILS``, and is not added again when an identical one
     is already present. Empty, canonical, and editor placeholder IDs are not kept.
 
     Args:
@@ -138,12 +138,12 @@ def _keep_submitter_reaction_id(reaction: reaction_pb2.Reaction) -> bool:
     custom = reaction_pb2.ReactionIdentifier.CUSTOM
     if not any(
         identifier.type == custom
-        and identifier.details == SUBMITTER_REACTION_ID_DETAILS
+        and identifier.details == SUBMITTED_REACTION_ID_DETAILS
         and identifier.value == old_id
         for identifier in reaction.identifiers
     ):
         reaction.identifiers.add(
-            type=custom, details=SUBMITTER_REACTION_ID_DETAILS, value=old_id
+            type=custom, details=SUBMITTED_REACTION_ID_DETAILS, value=old_id
         )
     return True
 
@@ -166,7 +166,7 @@ def apply_reaction_updates(
             existing ID untouched.
         keep_submitter_ids: If True, a non-empty, non-canonical reaction_id
             replaced by ``new_id`` is kept as a ``CUSTOM`` reaction identifier
-            with ``details`` set to ``SUBMITTER_REACTION_ID_DETAILS``, unless
+            with ``details`` set to ``SUBMITTED_REACTION_ID_DETAILS``, unless
             ``is_editor_placeholder_id`` matches it.
 
     Returns:
@@ -190,7 +190,7 @@ def apply_reaction_updates(
         if kept_submitter_id:
             event.details += (
                 " The replaced reaction_id is kept as a"
-                f" {SUBMITTER_REACTION_ID_DETAILS} identifier."
+                f" {SUBMITTED_REACTION_ID_DETAILS} identifier."
             )
     return modified
 
