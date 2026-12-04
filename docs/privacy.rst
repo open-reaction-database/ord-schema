@@ -12,8 +12,8 @@ Privacy notice
 
 .. admonition:: Open before adoption
 
-   - Name the people responsible, and check the legal bases under `Your
-     rights`_.
+   - Name the people responsible, and who administers the project's cloud and
+     Auth0 accounts; check the legal bases under `Your rights`_.
    - Decide the placeholders under `The natural-language search`_ and `The
      editor`_.
    - Write the search's records only to the store described here: the viewer's
@@ -21,29 +21,35 @@ Privacy notice
    - Build the session identifier and the feedback as described, or drop them.
    - Make each month's redacted copy once and never rewrite it, and delete
      copies taken out for analysis when the analysis is done.
+   - Confirm the editor's sign-in options, and how long Auth0 keeps sign-in
+     records.
+   - Decide how we answer a request to remove someone's details from a published
+     dataset.
+   - Name the safeguards for transfers other than Anthropic's.
    - Decide what to do with the earlier site's Google Analytics data.
-   - Confirm that Auth0 offers only GitHub and ORCID sign-in.
 
-This notice covers the Open Reaction Database website:
-open-reaction-database.org, where you browse and search the database, and
-editor.open-reaction-database.org, where you prepare datasets for submission.
-The project is not a legal entity; the site is run by its maintainers, *(names
-to be filled in)* ("we"). You can reach us at help@open-reaction-database.org.
+This notice covers the Open Reaction Database website: the viewer at
+open-reaction-database.org, where anyone can browse and search the database,
+and the editor at editor.open-reaction-database.org, where you sign in to
+prepare datasets. The project is not a legal entity; the site is run by its
+maintainers, *(names to be filled in)* ("we"). You can reach us at
+help@open-reaction-database.org.
 
-**********************
-Browsing and searching
-**********************
+**********
+The viewer
+**********
 
-The web server logs each request — the IP address, browser, and page — and
-keeps the log for 90 days to run the site and fix problems. On
-open-reaction-database.org, a search is logged without what it asked for.
+The viewer has no accounts, sets no cookies, and runs no analytics or
+advertising tag.
 
-open-reaction-database.org uses no analytics and sets no cookies. It keeps the
-reactions you select in your browser until you close the tab. The editor uses a
-cookie and your browser's storage to keep you signed in.
+The web server logs each request: your IP address, your browser, the page you
+opened, and the page you came from, but not the question or search you typed.
+The log is deleted after **90 days**. We use it to keep the site running and to
+count visits as totals, never by IP address.
 
-When a search names a compound, our server looks the name up with a public
-chemical name service (see `Services we use`_).
+Reactions you select are kept in your browser's session storage until you close
+the tab. When a search names a compound, our server looks the name up with
+public chemical name services (see `Services we use`_).
 
 ***************************
 The natural-language search
@@ -107,18 +113,37 @@ logged.
 The editor
 **********
 
-You sign in with GitHub or ORCID through Auth0. We keep an account identifier,
-your GitHub username or ORCID iD, and the name, email address, and picture your
-account shares. Members of a group you join can see these details, and any
-dataset you share with the group.
+Your account
+============
 
-Each reaction you start records you, with these details, as its experimenter
-and creator; you can change that before you submit. You submit by opening a
-pull request on the public `ord-data
+You sign in through Auth0, with an email address and password or with your
+Google, GitHub, or ORCID account. We keep an account identifier, your GitHub
+username or ORCID iD, and the name, email address, and picture your account
+shares. Members of a group you join can see these details, and any dataset you
+share with the group.
+
+The editor keeps you signed in with a cookie and your browser's storage, for up
+to 30 days. It runs no analytics or advertising tag. Its logs record what was
+requested but not your IP address; they are deleted after **90 days**, and we
+count them as totals too. When you look up a compound by name, our server sends
+the name to public chemical name services.
+
+Your details in your reactions
+==============================
+
+Each reaction you start from scratch records you, with these details, as its
+experimenter and creator. A reaction can be submitted only if it names its
+creator with an email address; you can change the rest before you submit.
+
+You submit by opening a pull request on the public `ord-data
 <https://github.com/open-reaction-database/ord-data>`__ repository on GitHub,
-so the dataset and its provenance are public from then on and stay in GitHub's
+so the dataset and these details are public from then on and stay in its
 history. An accepted dataset is published under `CC BY-SA 4.0
-<https://creativecommons.org/licenses/by-sa/4.0/>`__.
+<https://creativecommons.org/licenses/by-sa/4.0/>`__, shown in the viewer, and
+copied to our mirror on Hugging Face.
+
+How long the editor keeps it
+============================
 
 We keep your account and your work until you ask us to delete them, which we do
 within *(to be decided: how many days)*; backups are deleted 30 days after
@@ -135,16 +160,21 @@ Services we use
   Processing Addendum <https://www.anthropic.com/legal/data-processing-addendum>`__,
   which do not allow it to train on them.
 - **Auth0** handles editor sign-in, under `Okta's privacy policy
-  <https://www.okta.com/privacy-policy/>`__.
+  <https://www.okta.com/privacy-policy/>`__, with Google, GitHub, or ORCID if
+  you sign in with one of them.
 - `PubChem <https://pubchem.ncbi.nlm.nih.gov>`__, the `NCI/CADD Chemical
-  Identifier Resolver <https://cactus.nci.nih.gov/chemical/structure>`__, and
-  `OPSIN <https://www.ebi.ac.uk/opsin/>`__ receive compound names to look up.
+  Identifier Resolver <https://cactus.nci.nih.gov/chemical/structure>`__,
+  `OPSIN <https://www.ebi.ac.uk/opsin/>`__, and, from the editor, `eMolecules
+  <https://www.emolecules.com>`__ receive compound names to look up.
 - **GitHub** hosts submissions and code, under its `privacy statement
-  <https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement>`__;
-  **ORCID** handles ORCID sign-in, under its `privacy policy
-  <https://info.orcid.org/privacy-policy/>`__.
+  <https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement>`__,
+  and **Hugging Face** hosts a mirror of the published data.
 - **Read the Docs** hosts the documentation, under its `privacy policy
   <https://about.readthedocs.com/privacy-policy/>`__.
+
+The viewer's pages load nothing from other services. The editor's pages contact
+Auth0 and the service you sign in with, and load profile pictures from wherever
+that service keeps them.
 
 Data from the EU, the EEA, or the UK is transferred to the United States.
 Anthropic's addendum covers its processing with the European Commission's
@@ -155,10 +185,10 @@ Your rights
 ***********
 
 You can ask for a copy of what we hold about you, or ask us to correct, delete,
-or stop using it: write to help@open-reaction-database.org. We can find an
-editor account by its email address or ID. Search records hold nothing that
-identifies you, so we can find yours only if you tell us a query's wording and
-roughly when you ran it.
+or stop using it: write to help@open-reaction-database.org. Tell us enough to
+find it: for the editor, the email address or ORCID iD you sign in with; for
+the viewer's log, your IP address and roughly when you visited; for the search,
+a query's wording and roughly when you ran it.
 
 Under the EU and UK General Data Protection Regulation, we rely on our
 legitimate interests in running, improving, and studying a public research
