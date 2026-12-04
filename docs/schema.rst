@@ -113,7 +113,7 @@ Conditions
 ==========
 
 ``ReactionConditions`` define temperature, pressure, stirring, flow chemistry,
-electrochemistry, and photochemistry as used in the reaction.
+electrochemistry, photochemistry, and mechanochemistry as used in the reaction.
 
 .. image:: images/conditions.png
    :scale: 70
@@ -388,6 +388,24 @@ FlowType
 
 * ``details`` must be specified if ``type`` is ``CUSTOM``.
 
+Force
+=====
+
+* Required fields: ``units``.
+* ``value`` and ``precision`` must be non-negative.
+
+Frequency
+=========
+
+* Required fields: ``units``.
+* ``value`` and ``precision`` must be non-negative.
+
+GravitationalAcceleration
+=========================
+
+* Required fields: ``units``.
+* ``value`` and ``precision`` must be non-negative.
+
 IlluminationConditions
 ======================
 
@@ -407,6 +425,12 @@ Mass
 
 * Required fields: ``units``.
 * ``value`` and ``precision`` must be non-negative.
+
+MechanochemistryConditions
+==========================
+
+* ``details`` must be specified if ``type`` is ``CUSTOM``.
+* ``number_of_balls`` must be non-negative.
 
 Moles
 =====

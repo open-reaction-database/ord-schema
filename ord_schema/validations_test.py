@@ -447,6 +447,54 @@ def test_electrochemistry_missing_voltage():
     assert "should specify the voltage" in output.warnings[0]
 
 
+def test_mechanochemistry_conditions():
+    message = reaction_pb2.MechanochemistryConditions(
+        type="BALL_MILL",
+        frequency=reaction_pb2.Frequency(value=30, units="HERTZ"),
+        force=reaction_pb2.Force(value=5, units="NEWTON"),
+        number_of_balls=2,
+        g_force=reaction_pb2.GravitationalAcceleration(
+            value=40, units="STANDARD_GRAVITATIONAL_ACCELERATION"
+        ),
+    )
+    output = _run_validation(message)
+    assert len(output.errors) == 0
+    assert len(output.warnings) == 0
+
+
+def test_mechanochemistry_custom_requires_details():
+    message = reaction_pb2.MechanochemistryConditions(type="CUSTOM")
+    with pytest.raises(validations.ValidationError, match="details field is empty"):
+        _run_validation(message)
+
+
+def test_mechanochemistry_negative_ball_count():
+    message = reaction_pb2.MechanochemistryConditions(
+        type="BALL_MILL", number_of_balls=-1
+    )
+    with pytest.raises(
+        validations.ValidationError, match=r"number_of_balls .* must be non-negative"
+    ):
+        _run_validation(message)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        reaction_pb2.Force(value=-1, units="NEWTON"),
+        reaction_pb2.Frequency(value=-1, units="RPM"),
+        reaction_pb2.GravitationalAcceleration(
+            value=-1, units="STANDARD_GRAVITATIONAL_ACCELERATION"
+        ),
+    ],
+)
+def test_mechanochemistry_units_non_negative(message):
+    with pytest.raises(
+        validations.ValidationError, match=r"value .* must be non-negative"
+    ):
+        _run_validation(message)
+
+
 def test_mass_spec_mz_range():
     message = reaction_pb2.ProductMeasurement.MassSpecMeasurementDetails(
         type="TIC", tic_minimum_mz=100.0, tic_maximum_mz=50.0

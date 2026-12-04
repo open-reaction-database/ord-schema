@@ -285,6 +285,52 @@ reactions {
     ph: 78.0
     conditions_are_dynamic: false
     details: "79"
+    mechanochemistry {
+      type: BALL_MILL
+      details: "164"
+      frequency {
+        value: 165.0
+        precision: 166.0
+        units: RPM
+      }
+      force {
+        value: 167.0
+        precision: 168.0
+        units: MILLINEWTON
+      }
+      duration {
+        value: 169.0
+        precision: 170.0
+        units: MINUTE
+      }
+      ball_material: "171"
+      cell_material: "172"
+      number_of_balls: 173
+      ball_radius {
+        value: 174.0
+        precision: 175.0
+        units: MILLIMETER
+      }
+      cap_material: "176"
+      g_force {
+        value: 177.0
+        precision: 178.0
+        units: STANDARD_GRAVITATIONAL_ACCELERATION
+      }
+      geometry: "179"
+      contact_size {
+        value: 180.0
+        precision: 181.0
+        units: MILLIMETER
+      }
+      model_name: "182"
+      liquid_assisted: true
+      feed_rate {
+        value: 183.0
+        precision: 184.0
+        units: MILLILITER_PER_MINUTE
+      }
+    }
   }
   notes {
     is_heterogeneous: true
