@@ -412,7 +412,7 @@ class Compiled:
 
 @dataclasses.dataclass
 class _Parameters:
-    """What a compilation binds rather than spells, collected as its clauses compile.
+    """What a compilation collects as its clauses compile, beyond the SQL it spells.
 
     Attributes:
         structures: Structure predicates the caller evaluates and binds as bitmaps.
@@ -1785,7 +1785,8 @@ def _history_clause(
     Args:
         clauses: Comparisons and null checks on ``first_commit`` paths.
         schema: The schema the paths resolve within, holding ``first_commit``.
-        parameters: What the compilation binds so far, appended to.
+        parameters: What the compilation binds so far, appended to, and marked where
+            the clauses compile to a semi-join.
         routing: Where the arrivals are; see ``_Routing``.
 
     Returns:
