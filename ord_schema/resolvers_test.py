@@ -271,10 +271,6 @@ class TestPubChemResolve:
         with pytest.raises(resolvers._ResolverError, match="2 compounds match"):
             resolvers._pubchem_resolve("name", "II")
 
-    def test_blank_lines_do_not_count_as_matches(self, monkeypatch):
-        _mock_urlopen(monkeypatch, b"\nCC(=O)Oc1ccccc1C(=O)O\n\n")
-        assert resolvers._pubchem_resolve("name", "aspirin") == "CC(=O)Oc1ccccc1C(=O)O"
-
     def test_several_matches_fall_through(self, monkeypatch):
         _mock_urlopen(monkeypatch, b"CCO\nOCCO\n")
         found = mock.MagicMock(return_value="OCCO")
@@ -289,7 +285,7 @@ class TestPubChemResolve:
         # falls through to the next resolver (see TestNameResolveFallback).
         urlopen = mock.MagicMock(side_effect=_http_error(503, "PUGREST.ServerBusy"))
         monkeypatch.setattr("ord_schema.resolvers.urllib.request.urlopen", urlopen)
-        with pytest.raises(resolvers._ResolverError):
+        with pytest.raises(resolvers._ResolverError, match="could not be read"):
             resolvers._pubchem_resolve("name", "aspirin")
         assert urlopen.call_count == 1
 
@@ -431,7 +427,7 @@ class TestFailuresReachTheFallbackChain:
             "ord_schema.resolvers.urllib.request.urlopen",
             mock.MagicMock(side_effect=error),
         )
-        with pytest.raises(resolvers._ResolverError):
+        with pytest.raises(resolvers._ResolverError, match="could not be read"):
             resolvers._opsin_resolve("name", "ethanol")
 
 

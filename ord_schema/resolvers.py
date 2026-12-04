@@ -212,7 +212,7 @@ def _pubchem_resolve(value_type: str, value: str) -> str:
         f"{urllib.parse.quote(value_type, safe='')}/"
         f"{urllib.parse.quote(value, safe='')}/property/SMILES/txt"
     )
-    lines = [line for line in body.splitlines() if line.strip()]
+    lines = body.splitlines()
     if len(lines) > 1:
         raise _ResolverError(f"{len(lines)} compounds match {value_type} {value!r}")
     return body
