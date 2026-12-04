@@ -98,8 +98,9 @@ reaction SMILES after a tab, or goes on the RXN name line.
 The structures come from a recorded ``REACTION_CXSMILES`` or ``REACTION_SMILES``
 identifier when there is a readable one, which keeps its atom maps, and otherwise are
 generated from the components: reactants, then reagents, solvents, and catalysts as
-agents, then products. Agents go in the third count of the RXN counts line, which
-RDKit, ChemAxon, and Indigo read.
+agents, then products. Agents, when a reaction has any, go in a third count on the RXN
+counts line, an extension of the V2000 format that RDKit reads and other readers may
+not.
 
 Only structures and reaction roles are written. Lost on export:
 

@@ -68,7 +68,7 @@ _CX_STRUCTURAL_FIELDS = (
     | rdmolfiles.CXSmilesFields.CX_COORDINATE_BONDS
 )
 
-# Matches message_helpers.reaction_from_smiles.
+# The details message_helpers.reaction_from_smiles writes.
 EXTRACTED_FROM_REACTION_SMILES = "Extracted from reaction SMILES"
 TITLE_DETAILS = "Title in a reaction SMILES file"
 
@@ -243,9 +243,9 @@ def write_reaction_smiles(reaction: rdChemReactions.ChemicalReaction) -> str:
     agent is written as one agent per fragment, since RDKit's reaction parser rejects
     ``(...)`` in the agent block; multi-fragment reactants and products keep theirs.
 
-    Templates are written in the order given rather than sorted: RDKit numbers the
-    extension against the order templates were added, so sorting the written SMILES
-    would move stereo groups onto other atoms.
+    Templates are written in the order given, not canonically: RDKit numbers the
+    extension against the order templates were added, and canonical output sorts them,
+    which puts stereo groups on the wrong atoms.
 
     Args:
         reaction: The reaction to write.
@@ -274,8 +274,8 @@ def reaction_from_rdkit(
 ) -> reaction_pb2.Reaction:
     """Builds a skeleton Reaction holding the structures and roles of a parsed reaction.
 
-    Follows :func:`message_helpers.reaction_from_smiles`, which takes a string: going
-    through one would lose fragment groups and cannot carry a multi-fragment agent.
+    Builds what :func:`message_helpers.reaction_from_smiles` builds, from a parsed
+    reaction: a string loses fragment groups and cannot carry a multi-fragment agent.
     Reactants and agents are components of one input, agents with the ``REAGENT`` role,
     and products are the products of one outcome. Each structure is written through
     :func:`message_helpers.canonical_smiles` without its atom maps.

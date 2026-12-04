@@ -44,10 +44,10 @@ reaction or an ``.rdf`` RDfile for any number, with the ``reaction_id`` on the R
 line. The structures come from the reaction SMILES that
 :func:`convert_reaction_smiles.reaction_smiles_for_export` chooses, so a recorded one
 wins, with its atom maps. Only structures and reaction roles are written: solvents and
-catalysts are written as agents beside reagents (in the third count of the V2000 counts
-line, which RDKit, ChemAxon, and Indigo read), and amounts, conditions, workups,
+catalysts are written as agents beside reagents, and amounts, conditions, workups,
 measurements, provenance, notes, ``reaction_metadata``, drawing coordinates, and
-components without a readable structure are lost.
+components without a readable structure are lost. Agents go in a third count on the
+V2000 counts line, an extension RDKit reads and other readers may not.
 
 Example usage::
 
@@ -450,7 +450,7 @@ def rxn_block_from_reaction(reaction: reaction_pb2.Reaction) -> str:
     """Writes a Reaction as a V2000 RXN block, with the ``reaction_id`` as its name.
 
     Only structures and reaction roles are written; see the module docstring for what is
-    lost. Agents go in the third count of the counts line.
+    lost. Agents, when there are any, go in a third count on the counts line.
 
     Args:
         reaction: Reaction message.
