@@ -16,6 +16,8 @@
 
 import logging
 import pathlib
+import re
+from functools import partial
 
 import pytest
 from sqlalchemy import select, text
@@ -148,7 +150,7 @@ def test_parquet_sharded_ingest_skip_and_overwrite(prepared_database, tmp_path):
     # Changed content without overwrite fails and leaves the original intact.
     dataset.reactions[0].outcomes[0].conversion.value = 999.0
     parquet.save_dataset(dataset, parquet_path, row_group_size=10)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match=re.escape(parquet_path)):
         loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=2)
     assert reaction_count() == expected_count
     # With overwrite the dataset is deleted and reloaded, still a single copy.
@@ -225,33 +227,44 @@ def test_parquet_sharded_ingest_recovers_from_partial_load(prepared_database, tm
         assert session.query(Mappers.Reaction).count() == len(dataset.reactions)
 
 
-def test_load_datasets(prepared_engine):
-    loading.load_datasets(_PBTXT_FIXTURE, str(prepared_engine.url))
+def test_load_datasets(prepared_engine, tmp_path):
+    parquet_path, _ = _write_parquet_dataset(tmp_path)
+    loading.load_datasets(parquet_path, str(prepared_engine.url))
     with Session(prepared_engine) as session:
         assert session.query(Mappers.Reaction).count() > 0
     assert _derived_counts(prepared_engine)["reaction_smiles"] > 0
 
 
-@pytest.mark.parametrize("n_jobs", [1, 2])
-@pytest.mark.parametrize("first", ["pb", "parquet"])
-def test_ingest_md5_is_format_independent(prepared_database, tmp_path, first, n_jobs):
-    """A dataset loaded in one format is unchanged when loaded in the other.
+@pytest.mark.parametrize(
+    "load",
+    [
+        loading.dataset_id_for_file,
+        partial(loading.ingest_dataset, dsn="postgresql://", overwrite=False),
+    ],
+    ids=["dataset_id_for_file", "ingest_dataset"],
+)
+def test_non_parquet_file_is_rejected(load):
+    """A non-Parquet file is refused with a pointer to the converter."""
+    with pytest.raises(ValueError, match=r"pb_to_parquet_dataset\.py"):
+        load(_PBTXT_FIXTURE)
 
-    The second load runs without overwrite, so a differing md5 would fail it.
+
+@pytest.mark.parametrize("n_jobs", [1, 2])
+@pytest.mark.parametrize("stages", [["ingest"], ["derived"], ["ingest", "derived"]])
+def test_load_datasets_rejects_non_parquet(tmp_path, stages, n_jobs):
+    """A pattern matching any non-Parquet file fails before touching the database.
+
+    The DSN names no database, so reaching the database would fail differently.
     """
-    parquet_path, dataset = _write_parquet_dataset(tmp_path)
-    pb_path = (tmp_path / "dataset.pb.gz").as_posix()
-    message_helpers.save_message(dataset, pb_path)
-    paths = {"pb": pb_path, "parquet": parquet_path}
-    second = "parquet" if first == "pb" else "pb"
-    engine, url = prepared_database()
-    loading.load_datasets(paths[first], url, stages=["ingest"], n_jobs=n_jobs)
-    loading.load_datasets(paths[second], url, stages=["ingest"], n_jobs=n_jobs)
-    with Session(engine) as session:
-        assert database.get_dataset_md5(dataset.dataset_id, session) == (
-            parquet.DatasetView(parquet_path).md5()
+    _, dataset = _write_parquet_dataset(tmp_path)
+    message_helpers.save_message(dataset, (tmp_path / "dataset.pb.gz").as_posix())
+    with pytest.raises(ValueError, match=r"dataset\.pb\.gz.*pb_to_parquet_dataset\.py"):
+        loading.load_datasets(
+            (tmp_path / "dataset.*").as_posix(),
+            "postgresql://",
+            stages=stages,
+            n_jobs=n_jobs,
         )
-        assert session.query(Mappers.Reaction).count() == len(dataset.reactions)
 
 
 def test_load_datasets_parquet(prepared_engine, tmp_path):
@@ -306,16 +319,16 @@ def test_load_datasets_parquet_rejects_changed_without_overwrite(
     loading.load_datasets(parquet_path, str(prepared_engine.url))
     dataset.reactions[0].outcomes[0].conversion.value = 999.0
     parquet.save_dataset(dataset, parquet_path)
-    with pytest.raises(
-        RuntimeError
-    ):  # load_datasets collects per-future failures and raises in aggregate.
+    # load_datasets collects per-future failures and raises in aggregate.
+    with pytest.raises(RuntimeError, match=re.escape(parquet_path)):
         loading.load_datasets(parquet_path, str(prepared_engine.url))
 
 
-def test_stages_ingest_then_derived(prepared_engine):
+def test_stages_ingest_then_derived(prepared_engine, tmp_path):
     """Ingest stage writes ord.*/public.*; derived stage backfills derived rows."""
+    parquet_path, _ = _write_parquet_dataset(tmp_path)
     url = str(prepared_engine.url)
-    loading.load_datasets(_PBTXT_FIXTURE, url, stages=["ingest"])
+    loading.load_datasets(parquet_path, url, stages=["ingest"])
     with Session(prepared_engine) as session:
         assert session.query(Mappers.Reaction).count() > 0
     assert _derived_counts(prepared_engine) == {
@@ -323,7 +336,7 @@ def test_stages_ingest_then_derived(prepared_engine):
         "compound_smiles": 0,
         "product_compound_smiles": 0,
     }
-    loading.load_datasets(_PBTXT_FIXTURE, url, stages=["derived"])
+    loading.load_datasets(parquet_path, url, stages=["derived"])
     assert _derived_counts(prepared_engine)["reaction_smiles"] > 0
     with Session(prepared_engine) as session:
         assert (
@@ -337,7 +350,9 @@ def test_unknown_stage_raises():
         loading.load_datasets(_PBTXT_FIXTURE, "postgresql://", stages=["bogus"])
 
 
-def test_prune_rdkit_runs_after_a_successful_load(prepared_engine, monkeypatch):
+def test_prune_rdkit_runs_after_a_successful_load(
+    prepared_engine, tmp_path, monkeypatch
+):
     """The prune runs once the RDKit pass has linked everything.
 
     Ordering is the whole safety property: _update_rdkit_mols inserts structures that
@@ -359,7 +374,8 @@ def test_prune_rdkit_runs_after_a_successful_load(prepared_engine, monkeypatch):
         return real(session)
 
     monkeypatch.setattr(loading.database, "delete_orphaned_rdkit_structures", _spy)
-    loading.load_datasets(_PBTXT_FIXTURE, str(prepared_engine.url), prune_rdkit=True)
+    parquet_path, _ = _write_parquet_dataset(tmp_path)
+    loading.load_datasets(parquet_path, str(prepared_engine.url), prune_rdkit=True)
     assert len(calls) == 1
     # Every derivable row was linked before the prune looked; the residue RDKit cannot
     # parse ([Ti+5] and friends) never gets a link, so this is not asserted at zero.
@@ -367,7 +383,7 @@ def test_prune_rdkit_runs_after_a_successful_load(prepared_engine, monkeypatch):
 
 
 def test_prune_rdkit_is_skipped_when_a_dataset_fails(
-    prepared_engine, monkeypatch, caplog
+    prepared_engine, tmp_path, monkeypatch, caplog
 ):
     """A failed pass leaves live rows looking orphaned, so the prune must not run."""
     called = []
@@ -381,25 +397,25 @@ def test_prune_rdkit_is_skipped_when_a_dataset_fails(
         raise RuntimeError("RDKit pass failed")
 
     monkeypatch.setattr(loading, "add_rdkit", _boom)
+    parquet_path, dataset = _write_parquet_dataset(tmp_path)
     with (
         caplog.at_level(logging.WARNING, logger="ord_schema.orm.loading"),
-        pytest.raises(RuntimeError),
+        pytest.raises(RuntimeError, match=dataset.dataset_id),
     ):
-        loading.load_datasets(
-            _PBTXT_FIXTURE, str(prepared_engine.url), prune_rdkit=True
-        )
+        loading.load_datasets(parquet_path, str(prepared_engine.url), prune_rdkit=True)
     assert not called
     # Skipped by the gate, not merely unreached: without this the test would pass if the
     # failure short-circuited before the prune was ever considered.
     assert "Skipping the RDKit prune" in caplog.text
 
 
-def test_prune_rdkit_is_off_by_default(prepared_engine, monkeypatch):
+def test_prune_rdkit_is_off_by_default(prepared_engine, tmp_path, monkeypatch):
     called = []
     monkeypatch.setattr(
         loading.database,
         "delete_orphaned_rdkit_structures",
         lambda session: called.append(session) or (0, 0),
     )
-    loading.load_datasets(_PBTXT_FIXTURE, str(prepared_engine.url))
+    parquet_path, _ = _write_parquet_dataset(tmp_path)
+    loading.load_datasets(parquet_path, str(prepared_engine.url))
     assert not called
