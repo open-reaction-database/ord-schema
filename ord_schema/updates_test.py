@@ -21,6 +21,70 @@ import pytest
 from ord_schema import parquet, updates, validations
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
+_CANONICAL_ID = "ord-c0bbd41f095a44a78b6221135961d809"
+_EDITOR_NEW_ID = "0123456789abcdef0123456789abcdef"
+_EDITOR_DUPLICATE_ID = "duplicate-submitted-1_fedcba9876543210fedcba9876543210"
+
+
+def _submitted_ids(reaction: reaction_pb2.Reaction) -> list[str]:
+    """Returns the values of the reaction's SUBMITTED_REACTION_ID identifiers."""
+    return [
+        identifier.value
+        for identifier in reaction.identifiers
+        if identifier.type == reaction_pb2.ReactionIdentifier.CUSTOM
+        and identifier.details == updates.SUBMITTED_REACTION_ID_DETAILS
+    ]
+
+
+def _make_mixed_dataset() -> dataset_pb2.Dataset:
+    """Returns reactions with canonical, submitted, empty, and editor placeholder IDs.
+
+    The canonical reaction references ``submitted-1`` through a CompoundPreparation
+    and the editor's new-reaction placeholder through a CrudeComponent.
+    """
+    referencing = reaction_pb2.Reaction(reaction_id=_CANONICAL_ID)
+    component = referencing.inputs["x"].components.add()
+    component.identifiers.add(type="SMILES", value="CC")
+    component.preparations.add(type="SYNTHESIZED", reaction_id="submitted-1")
+    referencing.inputs["x"].crude_components.add(
+        reaction_id=_EDITOR_NEW_ID, has_derived_amount=True
+    )
+    return dataset_pb2.Dataset(
+        name="mixed",
+        description="mixed reaction IDs",
+        reactions=[
+            referencing,
+            reaction_pb2.Reaction(reaction_id="submitted-1"),
+            reaction_pb2.Reaction(reaction_id="submitted-2"),
+            reaction_pb2.Reaction(),
+            reaction_pb2.Reaction(reaction_id=_EDITOR_NEW_ID),
+            reaction_pb2.Reaction(reaction_id=_EDITOR_DUPLICATE_ID),
+        ],
+    )
+
+
+def _check_mixed_dataset(
+    result: dataset_pb2.Dataset, *, keep_submitted_ids: bool
+) -> None:
+    """Checks an updated ``_make_mixed_dataset``."""
+    reactions = result.reactions
+    assert reactions[0].reaction_id == _CANONICAL_ID
+    assert all(validations.is_valid_reaction_id(r.reaction_id) for r in reactions)
+    # Cross-references follow the new IDs, whether or not the old one was kept.
+    component = reactions[0].inputs["x"].components[0]
+    assert component.preparations[0].reaction_id == reactions[1].reaction_id
+    crude_component = reactions[0].inputs["x"].crude_components[0]
+    assert crude_component.reaction_id == reactions[4].reaction_id
+    if keep_submitted_ids:
+        expected = [[], ["submitted-1"], ["submitted-2"], [], [], []]
+    else:
+        expected = [[]] * len(reactions)
+    assert [_submitted_ids(r) for r in reactions] == expected
+    assert [len(r.provenance.record_modified) for r in reactions] == [0, 1, 1, 1, 1, 1]
+    for reaction, submitted_ids in zip(reactions[1:], expected[1:], strict=True):
+        details = reaction.provenance.record_modified[0].details
+        assert (updates.SUBMITTED_REACTION_ID_DETAILS in details) == bool(submitted_ids)
+
 
 class TestUpdateDataset:
     @pytest.fixture
@@ -92,6 +156,62 @@ class TestUpdateDataset:
             dummy_input.components[0].preparations[0].reaction_id
             == "ord-d0bbd41f095a44a78b6221135961d809"
         )
+
+    @pytest.mark.parametrize("keep_submitted_ids", [False, True])
+    def test_mixed_ids(self, keep_submitted_ids):
+        dataset = _make_mixed_dataset()
+        updates.update_dataset(dataset, keep_submitted_ids=keep_submitted_ids)
+        _check_mixed_dataset(dataset, keep_submitted_ids=keep_submitted_ids)
+
+    def test_keep_submitted_ids_is_off_by_default(self):
+        dataset = _make_mixed_dataset()
+        updates.update_dataset(dataset)
+        _check_mixed_dataset(dataset, keep_submitted_ids=False)
+
+    def test_keep_submitted_ids_is_idempotent(self):
+        dataset = _make_mixed_dataset()
+        updates.update_dataset(dataset, keep_submitted_ids=True)
+        expected = dataset_pb2.Dataset()
+        expected.CopyFrom(dataset)
+        updates.update_dataset(dataset, keep_submitted_ids=True)
+        assert dataset == expected
+
+
+class TestIsEditorPlaceholderId:
+    @pytest.mark.parametrize(
+        "reaction_id",
+        [
+            _EDITOR_NEW_ID,
+            _EDITOR_DUPLICATE_ID,
+            "duplicate-submitted-1-fedcba9876543210fedcba9876543210",
+            # A copy of a reaction whose ID was empty.
+            "duplicate--fedcba9876543210fedcba9876543210",
+            # A copy of a copy.
+            "duplicate-duplicate-x-0123456789abcdef0123456789abcdef"
+            "_fedcba9876543210fedcba9876543210",
+        ],
+    )
+    def test_editor_ids(self, reaction_id):
+        assert updates.is_editor_placeholder_id(reaction_id)
+
+    @pytest.mark.parametrize(
+        "reaction_id",
+        [
+            "",
+            "submitted-1",
+            _CANONICAL_ID,
+            # Not the lowercase hex that uuid4().hex produces.
+            _EDITOR_NEW_ID.upper(),
+            _EDITOR_NEW_ID[:-1],
+            _EDITOR_NEW_ID + "0",
+            "duplicate-submitted-1",
+            "duplicate-fedcba9876543210fedcba9876543210",
+            "copy-submitted-1-fedcba9876543210fedcba9876543210",
+            _EDITOR_DUPLICATE_ID + "x",
+        ],
+    )
+    def test_other_ids(self, reaction_id):
+        assert not updates.is_editor_placeholder_id(reaction_id)
 
 
 class TestAssignDatasetId:
@@ -171,6 +291,98 @@ class TestApplyReactionUpdates:
         modified = updates.apply_reaction_updates(reaction, new_id=None)
         assert not modified
         assert len(reaction.provenance.record_modified) == 0
+
+    def test_submitted_id_is_dropped_by_default(self):
+        reaction = reaction_pb2.Reaction(reaction_id="submitted-1")
+        updates.apply_reaction_updates(reaction, new_id=_CANONICAL_ID)
+        assert reaction.reaction_id == _CANONICAL_ID
+        assert not reaction.identifiers
+        assert (
+            reaction.provenance.record_modified[0].details
+            == "Automatic updates from the submission pipeline."
+        )
+
+    def test_keep_submitted_ids(self):
+        reaction = reaction_pb2.Reaction(reaction_id="submitted-1")
+        modified = updates.apply_reaction_updates(
+            reaction, new_id=_CANONICAL_ID, keep_submitted_ids=True
+        )
+        assert modified
+        assert reaction.reaction_id == _CANONICAL_ID
+        assert list(reaction.identifiers) == [
+            reaction_pb2.ReactionIdentifier(
+                type="CUSTOM", details="SUBMITTED_REACTION_ID", value="submitted-1"
+            )
+        ]
+        assert not validations.validate_message(
+            reaction.identifiers[0], raise_on_error=False
+        ).errors
+        assert reaction.provenance.record_modified[0].details == (
+            "Automatic updates from the submission pipeline. The replaced"
+            " reaction_id is kept as a SUBMITTED_REACTION_ID identifier."
+        )
+
+    def test_keep_submitted_ids_does_not_duplicate(self):
+        reaction = reaction_pb2.Reaction(reaction_id="submitted-1")
+        reaction.identifiers.add(
+            type="CUSTOM", details="SUBMITTED_REACTION_ID", value="submitted-1"
+        )
+        updates.apply_reaction_updates(
+            reaction, new_id=_CANONICAL_ID, keep_submitted_ids=True
+        )
+        assert _submitted_ids(reaction) == ["submitted-1"]
+        assert "SUBMITTED_REACTION_ID" in reaction.provenance.record_modified[0].details
+
+    @pytest.mark.parametrize(
+        "existing",
+        [
+            reaction_pb2.ReactionIdentifier(
+                type="CUSTOM", details="SUBMITTED_REACTION_ID", value="earlier"
+            ),
+            reaction_pb2.ReactionIdentifier(
+                type="CUSTOM", details="lab notebook", value="submitted-1"
+            ),
+            reaction_pb2.ReactionIdentifier(
+                type="REACTION_TYPE",
+                details="SUBMITTED_REACTION_ID",
+                value="submitted-1",
+            ),
+        ],
+    )
+    def test_keep_submitted_ids_adds_beside_other_identifiers(self, existing):
+        reaction = reaction_pb2.Reaction(reaction_id="submitted-1")
+        reaction.identifiers.append(existing)
+        updates.apply_reaction_updates(
+            reaction, new_id=_CANONICAL_ID, keep_submitted_ids=True
+        )
+        assert list(reaction.identifiers) == [
+            existing,
+            reaction_pb2.ReactionIdentifier(
+                type="CUSTOM", details="SUBMITTED_REACTION_ID", value="submitted-1"
+            ),
+        ]
+
+    @pytest.mark.parametrize(
+        "reaction_id", ["", _CANONICAL_ID, _EDITOR_NEW_ID, _EDITOR_DUPLICATE_ID]
+    )
+    def test_keep_submitted_ids_skips(self, reaction_id):
+        reaction = reaction_pb2.Reaction(reaction_id=reaction_id)
+        new_id = "ord-d0bbd41f095a44a78b6221135961d809"
+        updates.apply_reaction_updates(reaction, new_id=new_id, keep_submitted_ids=True)
+        assert reaction.reaction_id == new_id
+        assert not reaction.identifiers
+        assert (
+            reaction.provenance.record_modified[0].details
+            == "Automatic updates from the submission pipeline."
+        )
+
+    def test_keep_submitted_ids_without_new_id(self):
+        reaction = reaction_pb2.Reaction(reaction_id=_CANONICAL_ID)
+        modified = updates.apply_reaction_updates(
+            reaction, new_id=None, keep_submitted_ids=True
+        )
+        assert not modified
+        assert not reaction.identifiers
 
 
 class TestApplyCrossReferenceSubstitutions:
@@ -256,6 +468,20 @@ class TestUpdateParquetDataset:
         result = parquet.load_dataset(output_path)
         assert result.reactions[0].reaction_id == canonical
         assert len(result.reactions[0].provenance.record_modified) == 0
+
+    @pytest.mark.parametrize("keep_submitted_ids", [False, True])
+    def test_mixed_ids(self, tmp_path, keep_submitted_ids):
+        input_path = pathlib.Path(tmp_path) / "in.parquet"
+        output_path = pathlib.Path(tmp_path) / "out.parquet"
+        parquet.save_dataset(_make_mixed_dataset(), input_path)
+        updates.update_parquet_dataset(
+            input_path,
+            output_path,
+            dataset_id="ord_dataset-c0bbd41f095a44a78b6221135961d809",
+            keep_submitted_ids=keep_submitted_ids,
+        )
+        result = parquet.load_dataset(output_path)
+        _check_mixed_dataset(result, keep_submitted_ids=keep_submitted_ids)
 
     def test_streaming_matches_in_memory(self, tmp_path):
         # update_parquet_dataset (streaming) and update_dataset (in-memory)
