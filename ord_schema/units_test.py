@@ -54,6 +54,9 @@ def resolver() -> units.UnitResolver:
         ),
         (" 10 meter", reaction_pb2.Length(value=10, units=reaction_pb2.Length.METER)),
         ("1.2e-3g", reaction_pb2.Mass(value=0.0012, units=reaction_pb2.Mass.GRAM)),
+        ("2.5e+3 g", reaction_pb2.Mass(value=2500, units=reaction_pb2.Mass.GRAM)),
+        ("2.5E+3g", reaction_pb2.Mass(value=2500, units=reaction_pb2.Mass.GRAM)),
+        ("1e07 s", reaction_pb2.Time(value=1e7, units=reaction_pb2.Time.SECOND)),
         (
             "0.12 nL",
             reaction_pb2.Volume(value=0.12, units=reaction_pb2.Volume.NANOLITER),
@@ -223,10 +226,58 @@ def test_compute_solute_quantity(resolver, volume, concentration, expected):
                 value=200, precision=100, units=reaction_pb2.Wavelength.WAVENUMBER
             ),
         ),
+        # En and em dashes separate a range the way a hyphen does.
+        (
+            "10\u201320 °C",
+            reaction_pb2.Temperature(
+                value=15, precision=5, units=reaction_pb2.Temperature.CELSIUS
+            ),
+        ),
+        (
+            "5\u201410 min",
+            reaction_pb2.Time(value=7.5, precision=2.5, units=reaction_pb2.Time.MINUTE),
+        ),
+        # A leading dash is a negative sign and the next one separates the range, as
+        # with hyphens.
+        (
+            "\u221210\u201320 °C",
+            reaction_pb2.Temperature(
+                value=5, precision=15, units=reaction_pb2.Temperature.CELSIUS
+            ),
+        ),
     ],
 )
 def test_resolve_allow_range(resolver, string, expected):
     assert resolver.resolve(string, allow_range=True) == expected
+
+
+# Text extracted from PDFs often has a minus sign, an en dash, or an em dash where a
+# hyphen is meant. Each must read exactly as a hyphen would in every position a
+# hyphen can take: a negative sign, a range separator, an exponent's sign, and the
+# "-1" of "cm-1".
+@pytest.mark.parametrize(
+    "dash",
+    [
+        pytest.param("\u2212", id="minus-sign"),
+        pytest.param("\u2013", id="en-dash"),
+        pytest.param("\u2014", id="em-dash"),
+    ],
+)
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{dash}78°C",
+        "10{dash}20 °C",
+        "{dash}10{dash}20 °C",
+        "{dash}20{dash}{dash}10 °C",
+        "1.2e{dash}3g",
+        "100{dash}300 cm{dash}1",
+    ],
+)
+def test_resolve_reads_dashes_as_hyphens(resolver, dash, template):
+    assert resolver.resolve(
+        template.format(dash=dash), allow_range=True
+    ) == resolver.resolve(template.format(dash="-"), allow_range=True)
 
 
 @pytest.mark.parametrize(
@@ -237,6 +288,12 @@ def test_resolve_allow_range(resolver, string, expected):
         ("15.0. ML", "string does not contain a value with units"),
         ("1 h-2 h", "string does not contain a value with units"),
         ("5.2 m", "ambiguous"),
+        ("1e++07 s", "string does not contain a value with units"),
+        ("1e+-07 s", "string does not contain a value with units"),
+        ("1e+ s", "string does not contain a value with units"),
+        ("5\u2013 g", "string does not contain a value with units"),
+        ("2\u20133\u20134 h", "string does not contain a value with units"),
+        ("\u20135 g", "negative values are only allowed for temperature"),
     ],
 )
 def test_resolve_should_fail(resolver, string, expected):
@@ -244,9 +301,10 @@ def test_resolve_should_fail(resolver, string, expected):
         resolver.resolve(string)
 
 
-def test_resolve_range_without_allow_range(resolver):
+@pytest.mark.parametrize("string", ["1-2 h", "1\u20132 h", "1\u20142 h"])
+def test_resolve_range_without_allow_range(resolver, string):
     with pytest.raises(ValueError, match="appears to contain a range"):
-        resolver.resolve("1-2 h")
+        resolver.resolve(string)
 
 
 def test_resolver_init_rejects_duplicated_unit():
@@ -335,6 +393,32 @@ def test_convert_wavelength_with_precision(resolver):
 )
 def test_format_message(message, expected):
     assert units.format_message(message) == expected
+
+
+@pytest.mark.parametrize(
+    ("message", "text"),
+    [
+        (
+            reaction_pb2.Time(value=10_000_000, units=reaction_pb2.Time.SECOND),
+            "1e+07 s",
+        ),
+        (
+            reaction_pb2.Pressure(value=2.5e8, units=reaction_pb2.Pressure.PASCAL),
+            "2.5e+08 Pa",
+        ),
+        (reaction_pb2.Mass(value=2.5e-7, units=reaction_pb2.Mass.GRAM), "2.5e-07 g"),
+        (
+            reaction_pb2.Temperature(
+                value=-2.5e-5, units=reaction_pb2.Temperature.CELSIUS
+            ),
+            "-2.5e-05 °C",
+        ),
+    ],
+)
+def test_format_message_round_trips_through_resolve(resolver, message, text):
+    # format_message writes "%.7g", which gives the exponent an explicit sign.
+    assert units.format_message(message) == text
+    assert resolver.resolve(text) == message
 
 
 def test_format_message_unspecified_returns_none():
