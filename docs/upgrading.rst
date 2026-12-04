@@ -53,29 +53,34 @@ To upgrade a dataset:
 
    ``write_message`` is the name ``save_message`` had before 0.6.29.
 
-#. Install the current release and read the binary file with it.
-   ``datasets.load_dataset`` and ``datasets.save_dataset`` choose the format from the
-   suffix, so saving the loaded dataset under a ``.pbtxt`` name gives a text file with
-   the current names. The ORD stores datasets as Parquet, and
-   ``pb_to_parquet_dataset`` writes one from one or more files in the other formats:
+#. Install the current release and validate the binary file with it:
 
    .. code-block:: bash
 
       $ pip install --upgrade ord-schema
-      $ python -m ord_schema.scripts.pb_to_parquet_dataset dataset.pb.gz --output dataset.parquet
-
-#. Validate the result:
-
-   .. code-block:: bash
-
-      $ python -m ord_schema.scripts.validate_dataset --input_pattern "dataset.parquet"
+      $ python -m ord_schema.scripts.validate_dataset --input_pattern "dataset.pb.gz"
 
    Validation has gained requirements over time (the *Validation* rows below), so a
    dataset that passed under the release that wrote it can fail under the current one,
-   with errors such as ``Reaction requires provenance``.
+   with errors such as ``Reaction requires provenance`` or ``Dataset name is
+   required``.
 
 #. Fix what validation reports, and update code that names a type, field, enum value,
    function, or module that the table lists as renamed or removed.
+   ``datasets.load_dataset`` and ``datasets.save_dataset`` choose the format from the
+   suffix, so loading the binary file and saving it under a ``.pbtxt`` name gives a
+   text file, with the current names, to edit.
+
+#. Optionally, convert the dataset to Parquet, the format the ORD stores datasets in:
+
+   .. code-block:: bash
+
+      $ python -m ord_schema.scripts.pb_to_parquet_dataset dataset.pb.gz --output dataset.parquet
+
+   A Parquet dataset needs a name and a description, which ``--name`` and
+   ``--description`` supply when the input lacks them. It holds reactions, not
+   ``reaction_ids``, so a dataset that lists only ``reaction_ids`` stays in a protobuf
+   format.
 
 Datasets written before 0.3.0 need one more step first. That release renumbered fields
 (:pr:`557`), so a binary file from an earlier release does not read correctly under it
