@@ -537,6 +537,12 @@ def test_parse_nmr_without_header_or_nucleus():
             id="peak-list-ends-at-a-non-peak",
         ),
         pytest.param(
+            "1H NMR (400 MHz, CDCl3) δ 7.26 (s, 3F)",
+            [("3F", "integration of another element")],
+            1,
+            id="integration-of-another-element",
+        ),
+        pytest.param(
             "13C{X} NMR (101 MHz, CDCl3) δ 128.5",
             [("X", "decoupled nucleus not recognized")],
             1,

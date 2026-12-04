@@ -32,9 +32,14 @@ temperature (``298 K``), a decoupled nucleus (``1H-decoupled``), and a solvent, 
 is recognized by its spelling (``CDCl3``, ``DMSO-d6``, ``Chloroform-d``). A peak's
 parentheses hold a multiplicity code, couplings (``J = 8.0, 2.0 Hz``, ``J 8.0``,
 ``3JHH = 7.1 Hz``) and an integration (``2H``, ``2C``) in any order; anything else there
-is kept as the peak's assignment, so a note such as "minor rotamer" is kept there too.
-An item that looks like a coupling or a number but does not read as one is reported
-rather than kept.
+is kept as the peak's assignment, notes such as "minor rotamer" included. An item that
+looks like a coupling or a number but does not read as one is reported rather than kept,
+as is an integration counting an element other than the observed one.
+
+Strings copied into the messages (the solvent, coupling labels, assignments) carry ASCII
+digits, hyphens and primes in place of the superscripts, subscripts, dashes and primes
+a copy from a PDF holds, so "DMSO-d₆" is stored as "DMSO-d6". ``NmrSpectrum.text`` keeps
+the original.
 
 A peak list ends at the first item that does not start with a chemical shift, and the
 rest of the text is reported, so the IR and HRMS data that follow NMR data in a
@@ -247,7 +252,7 @@ class _Header:
 
 
 class _Reader:
-    """Accumulates issues against one input string."""
+    """One input string, its translation, and the issues found in it."""
 
     def __init__(self, text: str) -> None:
         self.text = text
@@ -450,7 +455,7 @@ def _read_header(reader: _Reader, match: re.Match[str], end: int) -> _Header:
     Args:
         reader: The input.
         match: A match of ``_HEADER_START``.
-        end: Where the text the header can extend into ends.
+        end: Offset the header cannot extend past.
 
     Returns:
         The header's spans; its ``end`` is where the peak list starts.
@@ -588,6 +593,7 @@ def _read_peaks(
         The offset just past the last item read.
     """
     translated = reader.translated
+    element = spectrum.nucleus.lstrip("0123456789")
     consumed = start
     for span in reader.split(start, end):
         item_start, item_end = reader.strip(*span)
@@ -603,7 +609,9 @@ def _read_peaks(
             shift = _SHIFT.match(translated, shift_start, item_end)
             if shift is None:
                 break
-            position = _read_peak(reader, spectrum.peaks.add(), shift, item_end)
+            position = _read_peak(
+                reader, spectrum.peaks.add(), shift, item_end, element
+            )
             after = _AFTER_PEAK.match(translated, position, item_end)
             assert after is not None  # Every part of the pattern is optional.
             position = after.end()
@@ -617,7 +625,11 @@ def _read_peaks(
 
 
 def _read_peak(
-    reader: _Reader, peak: reaction_pb2.NmrPeak, shift: re.Match[str], end: int
+    reader: _Reader,
+    peak: reaction_pb2.NmrPeak,
+    shift: re.Match[str],
+    end: int,
+    element: str,
 ) -> int:
     """Reads one peak, starting from its chemical shift.
 
@@ -626,6 +638,8 @@ def _read_peak(
         peak: Where the peak is written.
         shift: A match of ``_SHIFT`` at the start of the peak.
         end: Where the peak's item ends.
+        element: The observed element, e.g., "H"; an integration counting another is
+            reported. Empty when the nucleus is unknown, which accepts any.
 
     Returns:
         The offset just past the peak.
@@ -643,15 +657,23 @@ def _read_peak(
         if closing is None:
             reader.report(position, end, "unclosed parenthesis")
             return end
-        _read_annotation(reader, peak, position + 1, closing)
+        _read_annotation(reader, peak, position + 1, closing, element)
         return closing + 1
     return shift.end()
 
 
 def _read_annotation(
-    reader: _Reader, peak: reaction_pb2.NmrPeak, start: int, end: int
+    reader: _Reader, peak: reaction_pb2.NmrPeak, start: int, end: int, element: str
 ) -> None:
-    """Reads what a peak's parentheses hold, e.g., "d, J = 8.0 Hz, 2H, ArH"."""
+    """Reads what a peak's parentheses hold, e.g., "d, J = 8.0 Hz, 2H, ArH".
+
+    Args:
+        reader: The input.
+        peak: Where the peak is written.
+        start: Offset just past the opening parenthesis.
+        end: Offset of the closing parenthesis.
+        element: The observed element, as for ``_read_peak``.
+    """
     translated = reader.translated
     remainders = []
     position = start
@@ -674,8 +696,13 @@ def _read_annotation(
             if (multiplicity := normalize_multiplicity(item)) is not None:
                 _add_multiplicity(reader, peak, multiplicity, item_start, item_end)
             elif (integration := _INTEGRATION.fullmatch(item)) is not None:
+                counted = integration["element"]
                 if peak.HasField("integration"):
                     reader.report(item_start, item_end, "second integration")
+                elif counted and element and counted != element:
+                    reader.report(
+                        item_start, item_end, "integration of another element"
+                    )
                 else:
                     peak.integration = float(
                         integration["count"] or integration["times"]
