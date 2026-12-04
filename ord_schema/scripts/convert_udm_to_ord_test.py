@@ -374,6 +374,48 @@ def test_section_unwrap_maps_inputs_and_products(tmp_path):
     assert product.measurements[0].percentage.value == pytest.approx(13.0)
 
 
+@pytest.mark.parametrize("in_section", [True, False])
+def test_repeated_conditions_are_merged(tmp_path, in_section):
+    """SURF writes PREPARATION in a second CONDITIONS beside TEMPERATURE and TIME."""
+    chemistry = """
+        <CONDITIONS>
+          <TEMPERATURE><exact>120.00</exact></TEMPERATURE>
+          <TIME><exact>48.0</exact></TIME>
+          <ATMOSPHERE>ARGON</ATMOSPHERE>
+        </CONDITIONS>
+        <CONDITIONS>
+          <PREPARATION>Prepared according to GP 1.</PREPARATION>
+        </CONDITIONS>
+        <PRODUCT><MOLECULE MOL_ID="M1"/></PRODUCT>
+    """
+    if in_section:
+        chemistry = f"<SECTION>{chemistry}</SECTION>"
+    p = tmp_path / "repeated_conditions.xml"
+    p.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<UDM version="6.0.0">
+  <LEGAL><TITLE>Test</TITLE></LEGAL>
+  <MOLECULES><MOLECULE ID="M1"><NAME>Product</NAME></MOLECULE></MOLECULES>
+  <REACTIONS>
+    <REACTION ID="R1">
+      <VARIATION>{chemistry}</VARIATION>
+    </REACTION>
+  </REACTIONS>
+</UDM>
+""")
+    rxn = conv.convert(p).reactions[0]
+    assert rxn.conditions.temperature.setpoint.value == pytest.approx(120.0)
+    assert rxn.conditions.temperature.setpoint.units == reaction_pb2.Temperature.CELSIUS
+    assert (
+        rxn.conditions.pressure.atmosphere.type
+        == reaction_pb2.PressureConditions.Atmosphere.ARGON
+    )
+    assert rxn.outcomes[0].reaction_time.value == pytest.approx(48.0)
+    assert rxn.outcomes[0].reaction_time.units == reaction_pb2.Time.HOUR
+    assert rxn.notes.procedure_details == "Prepared according to GP 1."
+    assert not rxn.conditions.conditions_are_dynamic
+    assert not rxn.conditions.details
+
+
 # ---------------------------------------------------------------------------
 # Conditions
 # ---------------------------------------------------------------------------
@@ -550,6 +592,37 @@ def test_plain_scientist_string_still_maps_name(tmp_path):
     dataset = conv.convert(p)
     assert dataset.reactions[0].provenance.experimenter.name == "Legacy Name"
     assert dataset.reactions[0].provenance.experimenter.email == ""
+
+
+def test_repeated_scientist_maps_the_first(tmp_path, caplog):
+    """SCIENTIST may repeat, and ORD has one experimenter: the first is used."""
+    xml = textwrap.dedent("""\
+        <?xml version="1.0" encoding="UTF-8"?>
+        <UDM version="6.0.0">
+          <LEGAL><TITLE>Test</TITLE></LEGAL>
+          <MOLECULES><MOLECULE ID="M1"><NAME>A</NAME></MOLECULE></MOLECULES>
+          <REACTIONS>
+            <REACTION ID="R1">
+              <VARIATION ID="V1">
+                <SCIENTIST>
+                  <NAME>Alice</NAME>
+                  <EMAIL>alice@example.com</EMAIL>
+                </SCIENTIST>
+                <SCIENTIST><NAME>Bob</NAME></SCIENTIST>
+                <PRODUCT><MOLECULE MOL_ID="M1"/></PRODUCT>
+              </VARIATION>
+            </REACTION>
+          </REACTIONS>
+        </UDM>
+    """)
+    p = tmp_path / "two_scientists.xml"
+    p.write_text(xml)
+    provenance = conv.convert(p).reactions[0].provenance
+    assert provenance.experimenter.name == "Alice"
+    assert provenance.experimenter.email == "alice@example.com"
+    assert provenance.record_created.person.name == "Alice"
+    assert provenance.record_created.person.email == "alice@example.com"
+    assert "Multiple SCIENTIST elements" in caplog.text
 
 
 def test_cli_person_flags_fill_missing_scientist(tmp_path):
@@ -1714,6 +1787,43 @@ def test_unreadable_molstructure_falls_back_to_name(tmp_path):
     assert reaction_pb2.CompoundIdentifier.MOLBLOCK not in types
     assert types == [reaction_pb2.CompoundIdentifier.NAME]
     assert comp.identifiers[0].value == "Benzaldehyde"
+
+
+@pytest.mark.parametrize("molfile_format", ['format="molfile"', 'format="mol"', ""])
+def test_repeated_molstructure_uses_the_molfile(tmp_path, molfile_format):
+    """MOLSTRUCTURE repeats once per format; the molfile entry is the MolBlock."""
+    p = tmp_path / "molblock_repeated.xml"
+    p.write_text(
+        _udm_with_molstructure(_BENZALDEHYDE_MOLBLOCK).replace(
+            '<MOLSTRUCTURE format="mol">',
+            '<MOLSTRUCTURE format="smiles">O=Cc1ccccc1</MOLSTRUCTURE>'
+            f"<MOLSTRUCTURE {molfile_format}>",
+        )
+    )
+    comp = _first_component(conv.convert(p))
+    assert [i.type for i in comp.identifiers] == [
+        reaction_pb2.CompoundIdentifier.MOLBLOCK
+    ]
+    assert conv._molblock_parses(comp.identifiers[0].value)
+
+
+def test_repeated_molstructure_without_molfile_falls_back_to_name(tmp_path, caplog):
+    """A MOLSTRUCTURE repeated only in other formats leaves the molecule's NAME."""
+    p = tmp_path / "molblock_repeated_no_molfile.xml"
+    p.write_text(
+        _udm_with_molstructure("O=Cc1ccccc1")
+        .replace('format="mol"', 'format="smiles"')
+        .replace(
+            "<NAME>Benzaldehyde</NAME>",
+            "<NAME>Benzaldehyde</NAME>"
+            '<MOLSTRUCTURE format="inchi">'
+            "InChI=1S/C7H6O/c8-6-7-4-2-1-3-5-7/h1-6H</MOLSTRUCTURE>",
+        )
+    )
+    comp = _first_component(conv.convert(p))
+    assert [i.type for i in comp.identifiers] == [reaction_pb2.CompoundIdentifier.NAME]
+    assert comp.identifiers[0].value == "Benzaldehyde"
+    assert "has no molfile entry" in caplog.text
 
 
 # ---------------------------------------------------------------------------

@@ -221,6 +221,8 @@ Converter and RDKit may print warnings during conversion. Most do **not** stop t
 | `Molecule ... not found in MOLECULES lookup; recording ... as NAME.` | Converter | `MOL_ID` has no matching `<MOLECULE>`; the block's `NAME` or the ID is kept | No — fix dangling references |
 | `Molecule ... not found in MOLECULES lookup; skipping.` | Converter | A role block with no `MOL_ID` and no `NAME` | No — the compound is dropped |
 | `MOLSTRUCTURE for ... is not a readable MolBlock; recording NAME instead.` | Converter | RDKit cannot read the structure (often after `H+` / valence / counts-line errors above) | Often yes for conversion; **structure is lost**, molecule `@ID` or name kept as `NAME`. Same mol ID may warn many times if reused across reactions |
+| `MOLSTRUCTURE for ... has no molfile entry; recording NAME instead.` | Converter | `<MOLSTRUCTURE>` repeats, and none of its entries is in `molfile` (or `mol`) format | Review — **structure is lost**; a SMILES or InChI entry is not mapped |
+| `Multiple SCIENTIST elements found under VARIATION; using the first.` | Converter | The variation lists several scientists; ORD has one experimenter | Usually yes; the other scientists are not recorded |
 | `Unsupported TEMPERATURE unit ...; skipping setpoint.` | Converter | Unit spelling not resolved by `ord_schema.units` for a `Temperature` message | Review — value may remain in `conditions.details` |
 | `Unsupported reaction TIME unit ...; skipping reaction time.` | Converter | Unit spelling not resolved by `ord_schema.units` for a `Time` message | Review — value may remain in `conditions.details` (same as unsupported temperature units) |
 
