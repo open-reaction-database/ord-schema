@@ -376,7 +376,7 @@ def test_section_unwrap_maps_inputs_and_products(tmp_path):
 
 @pytest.mark.parametrize("in_section", [True, False])
 def test_repeated_conditions_are_merged(tmp_path, in_section):
-    """SURF writes PREPARATION in a second CONDITIONS beside TEMPERATURE and TIME."""
+    """SURF writes PREPARATION in a second CONDITIONS; an empty one adds nothing."""
     chemistry = """
         <CONDITIONS>
           <TEMPERATURE><exact>120.00</exact></TEMPERATURE>
@@ -386,6 +386,7 @@ def test_repeated_conditions_are_merged(tmp_path, in_section):
         <CONDITIONS>
           <PREPARATION>Prepared according to GP 1.</PREPARATION>
         </CONDITIONS>
+        <CONDITIONS/>
         <PRODUCT><MOLECULE MOL_ID="M1"/></PRODUCT>
     """
     if in_section:
@@ -1789,15 +1790,24 @@ def test_unreadable_molstructure_falls_back_to_name(tmp_path):
     assert comp.identifiers[0].value == "Benzaldehyde"
 
 
-@pytest.mark.parametrize("molfile_format", ['format="molfile"', 'format="mol"', ""])
-def test_repeated_molstructure_uses_the_molfile(tmp_path, molfile_format):
-    """MOLSTRUCTURE repeats once per format; the molfile entry is the MolBlock."""
+_SMILES_MOLSTRUCTURE = '<MOLSTRUCTURE format="smiles">O=Cc1ccccc1</MOLSTRUCTURE>'
+
+
+@pytest.mark.parametrize(
+    ("before", "molfile_format"),
+    [
+        (_SMILES_MOLSTRUCTURE, 'format="molfile"'),
+        (_SMILES_MOLSTRUCTURE, 'format="mol"'),
+        (_SMILES_MOLSTRUCTURE, ""),
+        ('<MOLSTRUCTURE format="molfile"/>', 'format="molfile"'),
+    ],
+)
+def test_repeated_molstructure_uses_the_molfile(tmp_path, before, molfile_format):
+    """MOLSTRUCTURE repeats once per format; the first non-empty molfile is used."""
     p = tmp_path / "molblock_repeated.xml"
     p.write_text(
         _udm_with_molstructure(_BENZALDEHYDE_MOLBLOCK).replace(
-            '<MOLSTRUCTURE format="mol">',
-            '<MOLSTRUCTURE format="smiles">O=Cc1ccccc1</MOLSTRUCTURE>'
-            f"<MOLSTRUCTURE {molfile_format}>",
+            '<MOLSTRUCTURE format="mol">', f"{before}<MOLSTRUCTURE {molfile_format}>"
         )
     )
     comp = _first_component(conv.convert(p))

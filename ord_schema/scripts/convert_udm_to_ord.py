@@ -549,10 +549,12 @@ def _molblock_text(structure: object) -> str:
     format; _add_compound_identifier reports one RDKit cannot read.
 
     Args:
-        structure: The etree_to_dict value of MOLECULE/MOLSTRUCTURE.
+        structure: The etree_to_dict value of MOLECULE/MOLSTRUCTURE: a string, a
+            dict holding attributes and ``#text``, or a list of those when the
+            element repeats.
 
     Returns:
-        The raw MolBlock text, or an empty string when there is none.
+        The MolBlock text as recorded, or an empty string when there is none.
     """
     if not isinstance(structure, list):
         # Attributes such as format="mol" leave the MolBlock in #text.
@@ -564,7 +566,7 @@ def _molblock_text(structure: object) -> str:
             else None
         )
         text = _text(entry)
-        if str(udm_format or "molfile").lower() in _MOLBLOCK_FORMATS and text.strip():
+        if (udm_format or "molfile") in _MOLBLOCK_FORMATS and text.strip():
             return text
     return ""
 
@@ -783,10 +785,12 @@ def _variation_conditions(variation: dict) -> dict:
     repeated tags.
 
     Args:
-        variation: A VARIATION dict, after SECTION children are promoted.
+        variation: A VARIATION dict whose SECTION children _variation_with_section
+            has promoted.
 
     Returns:
-        The CONDITIONS children, or an empty dict when there are none.
+        The CONDITIONS children, or an empty dict when CONDITIONS is absent or has
+        no child elements.
     """
     conditions = variation.get("CONDITIONS")
     if isinstance(conditions, dict):
@@ -1226,7 +1230,8 @@ def _scientist_fields(scientist: object) -> tuple[str, str]:
 
     UDM v6 allows either a bare name string or an AUTHOR-shaped block with
     ``NAME`` / ``EMAIL`` children; both forms are accepted. SCIENTIST may repeat,
-    and ORD records one experimenter, so the first is used.
+    and ORD records one experimenter, so the first is used and the rest are dropped
+    with a warning.
     """
     if isinstance(scientist, list):
         logger.warning(
