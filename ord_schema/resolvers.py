@@ -191,14 +191,31 @@ def _pubchem_resolve(value_type: str, value: str) -> str:
 
     A 503 means genuine service load or an IP-level block; it is not retried, and
     ``resolve_name`` falls through to the next resolver.
+
+    A value matching several CIDs comes back as one SMILES per line. Nothing says which
+    candidate was meant, so the lookup is declined rather than answered with the first.
+
+    Args:
+        value_type: The PubChem input namespace, e.g. "name".
+        value: The identifier to resolve.
+
+    Returns:
+        The SMILES of the one matching compound, or "" for an empty body.
+
+    Raises:
+        _ResolverError: If the request fails or more than one compound matches.
     """
     # Both segments are quoted with safe="" so that a name containing slashes or dot
     # segments cannot rewrite the request path and resolve a different compound.
-    return _fetch_text(
+    body = _fetch_text(
         f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/"
         f"{urllib.parse.quote(value_type, safe='')}/"
-        f"{urllib.parse.quote(value, safe='')}/property/IsomericSMILES/txt"
+        f"{urllib.parse.quote(value, safe='')}/property/SMILES/txt"
     )
+    lines = [line for line in body.splitlines() if line.strip()]
+    if len(lines) > 1:
+        raise _ResolverError(f"{len(lines)} compounds match {value_type} {value!r}")
+    return body
 
 
 def _cactus_resolve(value_type: str, value: str) -> str:
@@ -224,11 +241,33 @@ def _opsin_resolve(value_type: str, value: str) -> str:
     OPSIN is a parser for systematic IUPAC nomenclature, not a lookup service: it will
     refuse trade names, trivial names, and abbreviations (e.g. "aspirin", "THF") with an
     HTTP 404. Treat it strictly as a complement to PubChem.
+
+    The EBI service parses substituent prefixes as radicals ("methyl" is ``[CH3]``,
+    "bromo" is ``[Br]``). A substituent is not a compound, so any answer with an
+    unpaired electron is declined. Brackets alone are no sign of one: ``[Na+]`` is a
+    whole ion.
+
+    Args:
+        value_type: Ignored; OPSIN reads only names.
+        value: The name to parse.
+
+    Returns:
+        OPSIN's SMILES for the name, unchecked when RDKit cannot parse it.
+
+    Raises:
+        _ResolverError: If the request fails or the answer is a radical.
     """
     del value_type  # OPSIN only supports names.
-    return _fetch_text(
+    smiles = _fetch_text(
         f"https://www.ebi.ac.uk/opsin/ws/{urllib.parse.quote(value, safe='')}.smi"
     )
+    # An answer RDKit cannot read is passed on for resolve_name to reject.
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is not None and any(
+        atom.GetNumRadicalElectrons() for atom in mol.GetAtoms()
+    ):
+        raise _ResolverError(f"OPSIN read {value!r} as a radical: {smiles}")
+    return smiles
 
 
 def resolve_input(input_string: str) -> reaction_pb2.ReactionInput:
