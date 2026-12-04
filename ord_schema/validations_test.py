@@ -872,8 +872,8 @@ def test_a_reaction_without_a_source_is_only_suggested_one():
     assert output.warnings == []
     assert len(output.info) == 1
     assert output.info[0] == (
-        "Reaction: Suggestion: add a doi, patent, or publication_url to the "
-        "reaction provenance"
+        "Reaction: Suggestion: add a doi, patent, or url to the reaction "
+        "provenance's primary_source"
     )
 
 
@@ -883,6 +883,9 @@ def test_a_reaction_without_a_source_is_only_suggested_one():
         {"doi": "10.1126/science.aap9112"},
         {"patent": "US20100000001A1"},
         {"publication_url": "https://example.com"},
+        {"primary_source": {"doi": "10.1126/science.aap9112"}},
+        {"primary_source": {"patent": "US20100000001A1"}},
+        {"primary_source": {"url": "https://example.com"}},
     ],
 )
 def test_any_source_satisfies_the_suggestion(provenance):
