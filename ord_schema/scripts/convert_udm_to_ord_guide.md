@@ -124,7 +124,7 @@ The converter writes a standard ORD `Dataset` protobuf. Each reaction inside it 
 
 - `reaction_id` and `dataset_id` left unset; ord-data submission assigns them
 - Role compounds (reactant, reagent, catalyst, solvent) share one `combined` input; each keeps its own role and amount
-- Bare reaction-level `REACTANT_ID` references grouped under one `REACTANT_IDS` input
+- Bare `REACTANT_ID` references grouped under one `REACTANT_IDS` input, or added to `combined` when another role block opened it
 - Conditions, outcomes, notes, and provenance populated where UDM data is present
 - `experimenter` from UDM `SCIENTIST` only; with no scientist, CLI flags fill `record_created.person` and the experimenter stays unset
 
