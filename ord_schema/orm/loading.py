@@ -18,13 +18,13 @@ Loading is two independent stages: *ingest* writes the ``ord.*`` search index an
 ``public.*`` payload, and *derivation* writes the ``derived.*`` SMILES and RDKit
 links. Either stage can run without the other; derivation is
 idempotent, so the derived-only stage backfills or recomputes derived data over already-
-ingested datasets. ``load_datasets`` orchestrates both stages over a glob of Parquet
-dataset files; the per-dataset helpers (``ingest_dataset``, ``derive_dataset``,
-``add_rdkit``) are exposed for callers that compose their own pipeline.
+ingested datasets. ``load_datasets`` orchestrates both stages over a glob of dataset
+files; the per-dataset helpers (``ingest_dataset``, ``derive_dataset``, ``add_rdkit``)
+are exposed for callers that compose their own pipeline.
 
-Input is Parquet only, so every load takes the COPY path. Convert other serializations
-with ``ord_schema/scripts/pb_to_parquet_dataset.py`` first; ``database.add_dataset``
-remains for a Dataset message already in memory.
+Input is Parquet only, so every load takes the COPY path; convert other serializations
+with ``ord_schema/scripts/pb_to_parquet_dataset.py``. ``database.add_dataset`` ingests a
+Dataset message already in memory.
 """
 
 import dataclasses
@@ -63,11 +63,7 @@ _DERIVE_SHARD_CAP = 32
 
 
 def _require_parquet(filename: str) -> None:
-    """Raises ValueError unless ``filename`` names a Parquet dataset.
-
-    Raises:
-        ValueError: If ``filename`` does not end in ``.parquet``.
-    """
+    """Raises a ValueError naming the converter unless ``filename`` is ``.parquet``."""
     if not filename.endswith(".parquet"):
         raise ValueError(
             f"the ORM loader reads only .parquet datasets: {filename}; convert it "
