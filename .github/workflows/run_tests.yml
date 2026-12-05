@@ -62,8 +62,8 @@ jobs:
         id: cache-epoch
         run: echo "value=$(date -u +%Y-%V)" >> "$GITHUB_OUTPUT"
       - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
-        # Windows needs no PostgreSQL: the ORM tests skip themselves there (see
-        # ord_schema/orm/conftest.py). The same holds for the steps on either side of this one.
+        # Skipped on Windows, as are the steps on either side: the ORM tests skip themselves
+        # there (see ord_schema/orm/conftest.py), so nothing needs PostgreSQL.
         if: runner.os != 'Windows'
         with:
           # micromamba over conda: the environment and download caches are built into the
