@@ -72,7 +72,7 @@ from typing import TypeVar
 from rdkit import Chem
 from rdkit.Chem import rdChemReactions
 
-from ord_schema import message_helpers, units
+from ord_schema import atomic_io, message_helpers, units
 from ord_schema.logging import get_logger
 from ord_schema.proto import reaction_pb2
 from ord_schema.scripts import convert_reaction_smiles
@@ -508,19 +508,23 @@ def write_rxn_file(
                 f"an RXN file holds one reaction, not {len(reactions)}; write an .rdf "
                 "RDfile instead"
             )
-        path.write_text(rxn_block_from_reaction(reactions[0]), encoding="utf-8")
-        return 1
-    timestamp = datetime.datetime.now(datetime.UTC).strftime("%m/%d/%y %H:%M")
-    chunks = [f"$RDFILE 1\n$DATM    {timestamp}\n"]
-    for reaction in reactions:
-        try:
-            chunks.append(f"$RFMT\n{rxn_block_from_reaction(reaction)}")
-        except ValueError as error:
-            logger.warning(
-                "Skipping %s: %s", reaction.reaction_id or "a reaction", error
-            )
-    path.write_text("".join(chunks), encoding="utf-8")
-    return len(chunks) - 1
+        text = rxn_block_from_reaction(reactions[0])
+        count = 1
+    else:
+        timestamp = datetime.datetime.now(datetime.UTC).strftime("%m/%d/%y %H:%M")
+        chunks = [f"$RDFILE 1\n$DATM    {timestamp}\n"]
+        for reaction in reactions:
+            try:
+                chunks.append(f"$RFMT\n{rxn_block_from_reaction(reaction)}")
+            except ValueError as error:
+                logger.warning(
+                    "Skipping %s: %s", reaction.reaction_id or "a reaction", error
+                )
+        text = "".join(chunks)
+        count = len(chunks) - 1
+    with atomic_io.atomic_path(path) as temp_path:
+        pathlib.Path(temp_path).write_text(text, encoding="utf-8")
+    return count
 
 
 # ---------------------------------------------------------------------------

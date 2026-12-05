@@ -428,6 +428,20 @@ def test_write_rxn_file_rdfile_round_trip(tmp_path, caplog):
     assert not any(reaction.HasField("provenance") for reaction in back)
 
 
+@pytest.mark.parametrize("name", ["out.rxn", "out.rdf"])
+def test_write_rxn_file_keeps_the_previous_file_when_a_write_fails(
+    tmp_path, fail_writes_partway, name
+):
+    reaction = convert_rxn.reaction_from_rxn_block(ESTERIFICATION_RXN.read_text())
+    path = tmp_path / name
+    path.write_text("previous", encoding="utf-8")
+    fail_writes_partway()
+    with pytest.raises(OSError, match=r"^disk full$"):
+        convert_rxn.write_rxn_file([reaction], path)
+    assert path.read_text(encoding="utf-8") == "previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------

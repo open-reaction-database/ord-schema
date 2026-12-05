@@ -119,6 +119,19 @@ def test_write_rinchi_file(tmp_path, caplog):
     ]
 
 
+def test_write_rinchi_file_keeps_the_previous_file_when_a_write_fails(
+    tmp_path, fail_writes_partway
+):
+    reaction = _reaction("CC(=O)O.CCO>OS(=O)(=O)O>CCOC(C)=O.O", "ord-1")
+    path = tmp_path / "rinchis.tsv"
+    path.write_text("previous", encoding="utf-8")
+    fail_writes_partway()
+    with pytest.raises(OSError, match=r"^disk full$"):
+        convert_rinchi.write_rinchi_file([reaction], path)
+    assert path.read_text(encoding="utf-8") == "previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+
 def test_main(tmp_path, caplog):
     dataset_path = tmp_path / "dataset.pb.gz"
     datasets.save_dataset(
