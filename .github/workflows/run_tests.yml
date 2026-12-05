@@ -34,8 +34,8 @@ jobs:
   test_ord_schema:
     strategy:
       matrix:
-        # Linux only: macOS runners are a scarce shared queue. The single-entry os axis stays
-        # because it is part of each job's check name, which the main ruleset requires.
+        # Linux only: macOS runners are a scarce shared queue. The os axis has one entry rather
+        # than none because it is part of each job's check name, which the main ruleset requires.
         os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     runs-on: ${{ matrix.os }}
@@ -113,7 +113,7 @@ jobs:
   test_notebooks:
     strategy:
       matrix:
-        # Linux only, with the os axis kept for the required check names (see test_ord_schema).
+        # Linux only, with a one-entry os axis for the required check names (see test_ord_schema).
         os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     runs-on: ${{ matrix.os }}
