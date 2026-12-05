@@ -44,7 +44,7 @@ def fail_writes_partway(monkeypatch: pytest.MonkeyPatch) -> Callable[[], None]:
 
     Once it is called, a file opened in a ``"w"`` mode with ``Path.open``, which
     ``Path.write_text`` also goes through, stores half of the data given to its first
-    ``write`` and raises ``OSError("disk full")``. Files opened for reading are
+    ``write`` and raises ``OSError("disk full")``. Files opened in other modes are
     unaffected.
     """
     real_open = pathlib.Path.open
