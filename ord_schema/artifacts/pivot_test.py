@@ -244,6 +244,11 @@ def _second_reaction() -> reaction_pb2.Reaction:
     _fill_compound(measurement.authentic_standard)
     reaction.provenance.record_modified.add(details="also recorded")
     reaction.provenance.reaction_metadata["other"].string_value = "recorded"
+    _fill_compound(
+        reaction.in_situ_species.add(
+            type=reaction_pb2.InSituSpecies.INTERMEDIATE
+        ).compound
+    )
     return reaction
 
 
@@ -310,6 +315,11 @@ def populated(tmp_path_factory) -> pathlib.Path:
     _fill_compound(measurement.authentic_standard)
     reaction.provenance.record_modified.add(details="recorded")
     reaction.provenance.reaction_metadata["note"].string_value = "recorded"
+    for species_type in (
+        reaction_pb2.InSituSpecies.ACTIVE_CATALYST,
+        reaction_pb2.InSituSpecies.ACTIVE_REAGENT,
+    ):
+        _fill_compound(reaction.in_situ_species.add(type=species_type).compound)
     source = root / "ord_dataset-pvfull.parquet"
     parquet.save_dataset(
         dataset_pb2.Dataset(

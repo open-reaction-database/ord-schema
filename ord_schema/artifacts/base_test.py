@@ -763,11 +763,11 @@ def test_a_schema_bump_makes_every_artifact_stale(tmp_path, monkeypatch):
 # --force where the stamps still read current) and published in place.
 _GOLDEN_SCHEMA_VERSION = "1"
 _GOLDEN_OUTPUT = {
-    "projection": "9f4168ec2afac0e7cc50b020a637cb390498873cfb3a1c3b532f13889f34cb3b",
-    "structures": "f281e64eebe1cafc3294454bd312b532a8cca5cfecc9ae20d973aa396313282e",
+    "projection": "61405cb27c3da9127d4145a040bd0d41ebbd7539d5306c7484a7f9fea2f1aa10",
+    "structures": "bfa0714c94a5a037becc24870c1a04e95c5caa215ae1b831fc5b14130172b746",
     "arrivals": "d30f6710e8fbf5f2b1d11793c4de66b8d7b3bc3195e9fd83771627ad78f0d432",
-    "pivot": "8155eec71b3026d13454141922164018f5f3a350c15a96e22dbdb394f3356dbf",
-    "occurrences": "d0617c0972b1c054c5f4507760cc53e055eb5cfd1336b0279e700a3c0a8c1118",
+    "pivot": "ca4facb3239b14070be260461ecbaa9900fbe2687e6e283fe5100e9168f9d4e0",
+    "occurrences": "ee14337e0d31ab61f32e265cf3c1127130836d6eab93f14b8ea90e2b407916ba",
 }
 # The RDKit those hashes were derived under. An RDKit upgrade can change canonical
 # SMILES and fingerprints, but ord.rdkit_version already makes every artifact stale
