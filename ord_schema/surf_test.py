@@ -883,6 +883,9 @@ def test_export_of_fields_outside_surf():
         "inputs.addition_order": 1,
         "inputs.components.amount.mass.units": 1,
         "inputs.components.amount.mass.value": 1,
+        # The solvent's MolBlock is written as SMILES and reads back as one.
+        "inputs.components.identifiers.type": 1,
+        "inputs.components.identifiers.value": 1,
         "inputs.components.is_limiting": 1,
         "outcomes.analyses.type": 1,
         "outcomes.products.measurements.analysis_key": 1,
@@ -997,6 +1000,16 @@ def _measured_reaction(
             _Analysis(type=_Analysis.LC, is_of_isolated_species=True),
             "LC",
             {"outcomes.analyses.is_of_isolated_species": 1},
+        ),
+        # Import makes no analysis for "unknown".
+        (
+            _Analysis(type=_Analysis.CUSTOM, details="unknown"),
+            None,
+            {
+                "outcomes.analyses.details": 1,
+                "outcomes.analyses.type": 1,
+                "outcomes.products.measurements.analysis_key": 1,
+            },
         ),
         # No text reads back as a CUSTOM type without details, or as UNSPECIFIED.
         (
@@ -1113,3 +1126,247 @@ def test_write_surf_reads_back(tmp_path):
     dropped = surf.write_surf(dataset, path)
     assert not dropped
     assert surf.read_surf(path) == dataset
+
+
+def _export(reaction: reaction_pb2.Reaction) -> surf.SurfTable:
+    """Exports one reaction."""
+    return surf.dataset_to_surf(dataset_pb2.Dataset(reactions=[reaction]))
+
+
+def test_compounds_without_a_surf_identifier_are_skipped():
+    reaction = reaction_pb2.Reaction(reaction_id="r")
+    inputs = reaction.inputs["a"]
+    substrate = inputs.components.add(reaction_role=_Role.REACTANT, is_limiting=True)
+    substrate.identifiers.add(type=_Identifier.SMILES, value="CCO")
+    substrate.amount.moles.CopyFrom(
+        reaction_pb2.Moles(value=1, units=reaction_pb2.Moles.MILLIMOLE)
+    )
+    enzyme = inputs.components.add(reaction_role=_Role.CATALYST)
+    enzyme.identifiers.add(type=_Identifier.UNIPROT_ID, value="P00330")
+    enzyme.amount.moles.CopyFrom(
+        reaction_pb2.Moles(value=0.01, units=reaction_pb2.Moles.MILLIMOLE)
+    )
+    outcome = reaction.outcomes.add()
+    product = outcome.products.add(reaction_role=_Role.PRODUCT)
+    product.identifiers.add(type=_Identifier.UNIPROT_ID, value="P00330")
+    product.measurements.add(
+        type=reaction_pb2.ProductMeasurement.YIELD,
+        percentage=reaction_pb2.Percentage(value=50),
+    )
+    table = _export(reaction)
+    (row,) = table.rows
+    assert row == {
+        "rxn_id": "r",
+        "scale_mol": "0.001",
+        "startingmat_1_smiles": "CCO",
+        "startingmat_1_eq": "1",
+    }
+    assert table.dropped == {
+        "inputs.components.amount.moles.units": 1,
+        "inputs.components.amount.moles.value": 1,
+        "inputs.components.identifiers.type": 1,
+        "inputs.components.identifiers.value": 1,
+        "inputs.components.is_limiting": 1,
+        "inputs.components.reaction_role": 1,
+        "outcomes.products.identifiers.type": 1,
+        "outcomes.products.identifiers.value": 1,
+        "outcomes.products.measurements.percentage.value": 1,
+        "outcomes.products.measurements.type": 1,
+        "outcomes.products.reaction_role": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("person", "details", "cell", "dropped"),
+    [
+        (
+            reaction_pb2.Person(
+                name="Ada Lovelace",
+                email="ada@example.com",
+                orcid="0000-0002-1825-0097",
+                organization="Analytical Engines",
+            ),
+            "",
+            "Ada Lovelace ada@example.com 0000-0002-1825-0097 Analytical Engines",
+            {},
+        ),
+        # Import keeps only the iD of an ORCID URL.
+        (
+            reaction_pb2.Person(
+                email="ada@example.com",
+                orcid="https://orcid.org/0000-0002-1825-0097",
+            ),
+            "",
+            "ada@example.com https://orcid.org/0000-0002-1825-0097",
+            {"provenance.record_created.person.orcid": 1},
+        ),
+        # Import has no username; a name it would read back is not invented.
+        (
+            reaction_pb2.Person(username="ada", email="ada@example.com"),
+            "",
+            "ada@example.com",
+            {"provenance.record_created.person.username": 1},
+        ),
+        # Without an email address the cell reads back as details.
+        (
+            reaction_pb2.Person(name="Ada Lovelace", organization="Analytical Engines"),
+            "",
+            "Ada Lovelace Analytical Engines",
+            {
+                "provenance.record_created.person.name": 1,
+                "provenance.record_created.person.organization": 1,
+            },
+        ),
+        (
+            reaction_pb2.Person(name="Ada Lovelace"),
+            "Roche",
+            "Roche",
+            {
+                "provenance.record_created.person.name": 1,
+            },
+        ),
+        # Details with an email address read back as a person.
+        (
+            reaction_pb2.Person(),
+            "Ada ada@example.com",
+            "Ada ada@example.com",
+            {"provenance.record_created.details": 1},
+        ),
+    ],
+)
+def test_record_creator_fields_clear_only_when_read_back(
+    person, details, cell, dropped
+):
+    reaction = reaction_pb2.Reaction(reaction_id="r")
+    reaction.provenance.record_created.person.CopyFrom(person)
+    reaction.provenance.record_created.details = details
+    table = _export(reaction)
+    assert table.rows[0]["provenance"] == cell
+    assert table.dropped == dropped
+
+
+def test_text_that_reads_back_as_missing_is_not_written():
+    reaction = reaction_pb2.Reaction(reaction_id="ord-1")
+    reaction.identifiers.add(
+        type=reaction_pb2.ReactionIdentifier.CUSTOM,
+        details=updates.SUBMITTED_REACTION_ID_DETAILS,
+        value="NA",
+    )
+    component = reaction.inputs["a"].components.add(reaction_role=_Role.REAGENT)
+    component.identifiers.add(type=_Identifier.SMILES, value="O")
+    component.identifiers.add(type=_Identifier.NAME, value="null")
+    component.source.lot = "N/A"
+    reaction.notes.procedure_details = "  None  "
+    reaction.observations.add(comment="nan")
+    reaction.provenance.experiment_start.value = "NA"
+    table = _export(reaction)
+    (row,) = table.rows
+    assert row == {"rxn_id": "ord-1", "reagent_1_smiles": "O"}
+    assert table.dropped == {
+        "identifiers.details": 1,
+        "identifiers.type": 1,
+        "identifiers.value": 1,
+        "inputs.components.identifiers.type": 1,
+        "inputs.components.identifiers.value": 1,
+        "inputs.components.source.lot": 1,
+        "notes.procedure_details": 1,
+        "observations.comment": 1,
+        "provenance.experiment_start.value": 1,
+    }
+
+
+def test_cells_that_read_back_as_another_field_are_reported():
+    reaction = reaction_pb2.Reaction(reaction_id="r")
+    # Import reads these as ARGON and as no stirring.
+    reaction.conditions.pressure.atmosphere.CopyFrom(
+        _Atmosphere(type=_Atmosphere.CUSTOM, details="argon")
+    )
+    reaction.conditions.stirring.CopyFrom(
+        reaction_pb2.StirringConditions(
+            type=reaction_pb2.StirringConditions.CUSTOM, details="unknown"
+        )
+    )
+    # Import reads a URL holding a DOI as the DOI.
+    reaction.provenance.publication_url = "https://doi.org/10.1000/xyz"
+    component = reaction.inputs["a"].components.add(reaction_role=_Role.REAGENT)
+    component.identifiers.add(type=_Identifier.SMILES, value="O")
+    # Import reads a CAS number with a wrong check digit as a name.
+    component.identifiers.add(type=_Identifier.CAS_NUMBER, value="7732-18-4")
+    # An IUPAC name is written, and reads back as a NAME.
+    component.identifiers.add(type=_Identifier.IUPAC_NAME, value="oxidane")
+    reaction.conditions.temperature.setpoint.CopyFrom(
+        reaction_pb2.Temperature(
+            value=float("nan"), units=reaction_pb2.Temperature.CELSIUS
+        )
+    )
+    table = _export(reaction)
+    (row,) = table.rows
+    assert row == {"rxn_id": "r", "reagent_1_smiles": "O", "reagent_1_name": "oxidane"}
+    assert table.dropped == {
+        "conditions.pressure.atmosphere.details": 1,
+        "conditions.pressure.atmosphere.type": 1,
+        "conditions.stirring.details": 1,
+        "conditions.stirring.type": 1,
+        "conditions.temperature.setpoint.units": 1,
+        "conditions.temperature.setpoint.value": 1,
+        "inputs.components.identifiers.type": 1,
+        "inputs.components.identifiers.value": 1,
+        "provenance.publication_url": 1,
+    }
+
+
+def test_metadata_cells_need_to_read_back_as_the_same_entry():
+    reaction = reaction_pb2.Reaction(reaction_id="r")
+    metadata = reaction.provenance.reaction_metadata
+    metadata["source_type"].CopyFrom(
+        reaction_pb2.Data(string_value="publication", description="SURF source_type")
+    )
+    # Import would read this source_id as a DOI.
+    metadata["source_id"].CopyFrom(reaction_pb2.Data(string_value="10.1000/abc"))
+    # Import writes its own description and no float.
+    metadata["rxn_tech"].CopyFrom(
+        reaction_pb2.Data(string_value="flow", description="reactor type")
+    )
+    table = _export(reaction)
+    assert table.rows == [{"rxn_id": "r", "source_type": "publication"}]
+    assert table.dropped == {
+        "provenance.reaction_metadata.description": 1,
+        "provenance.reaction_metadata.string_value": 1,
+    }
+
+
+def test_negative_yield_is_not_written():
+    reaction = reaction_pb2.Reaction(reaction_id="r")
+    product = reaction.outcomes.add().products.add()
+    product.identifiers.add(type=_Identifier.SMILES, value="O")
+    product.measurements.add(
+        type=reaction_pb2.ProductMeasurement.YIELD,
+        percentage=reaction_pb2.Percentage(value=-5),
+    )
+    table = _export(reaction)
+    assert table.rows == [{"rxn_id": "r", "product_1_smiles": "O"}]
+    assert table.dropped == {
+        "outcomes.products.measurements.percentage.value": 1,
+        "outcomes.products.measurements.type": 1,
+    }
+
+
+def test_iupac_name_is_written_and_its_type_reported():
+    reaction = reaction_pb2.Reaction(reaction_id="r")
+    component = reaction.inputs["a"].components.add(reaction_role=_Role.SOLVENT)
+    component.identifiers.add(type=_Identifier.IUPAC_NAME, value="oxidane")
+    table = _export(reaction)
+    assert table.rows == [{"rxn_id": "r", "solvent_1_name": "oxidane"}]
+    assert table.dropped == {"inputs.components.identifiers.type": 1}
+
+
+def test_reaction_name_alone_is_not_written_as_its_type():
+    reaction = reaction_pb2.Reaction(reaction_id="r")
+    reaction.identifiers.add(
+        type=reaction_pb2.ReactionIdentifier.REACTION_TYPE,
+        details="SURF rxn_name",
+        value="Miyaura borylation",
+    )
+    table = _export(reaction)
+    assert table.rows == [{"rxn_id": "r", "rxn_name": "Miyaura borylation"}]
+    assert not table.dropped

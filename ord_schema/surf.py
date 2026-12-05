@@ -29,8 +29,8 @@ Each row is one ``Reaction``. A component's equivalents become moles through
 file and its UDM export read through ``convert_udm_to_ord`` describe the same
 compounds, roles, and amounts. Values that have no structural home in ORD are logged.
 
-Export writes the part of a ``Reaction`` that SURF can hold and counts every field it
-leaves behind.
+Export writes the part of a ``Reaction`` that SURF can hold and counts every field the
+file would not give back on import.
 """
 
 import collections
@@ -41,7 +41,7 @@ import math
 import os
 import pathlib
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping, MutableSequence
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import TypeVar
 
 from google.protobuf import message as protobuf_message
@@ -488,15 +488,11 @@ def _map_provenance(
     source_id = row.get("source_id", "")
     source_type = row.get("source_type", "")
     if source_id:
-        doi = _doi(source_id)
-        if doi:
-            provenance.doi = doi
-        elif source_id.lower().startswith(("http://", "https://")):
-            provenance.publication_url = source_id
-        elif "patent" in source_type.lower():
-            provenance.patent = source_id
+        field, value = _source_reading(source_id, source_type)
+        if field == "source_id":
+            _set_metadata(reaction, "source_id", value)
         else:
-            _set_metadata(reaction, "source_id", source_id)
+            setattr(provenance, field, value)
     for column in ("source_type", "rxn_tech"):
         if column in row:
             _set_metadata(reaction, column, row[column])
@@ -519,6 +515,22 @@ def _map_provenance(
     if options.created_date:
         provenance.record_created.time.value = options.created_date
     provenance.is_mined = False
+
+
+def _source_reading(source_id: str, source_type: str) -> tuple[str, str]:
+    """Returns the provenance field a source_id cell is read into, and its value.
+
+    The field is ``doi``, ``publication_url``, or ``patent``, or ``source_id`` for
+    the reaction_metadata entry of that name.
+    """
+    doi = _doi(source_id)
+    if doi:
+        return "doi", doi
+    if source_id.lower().startswith(("http://", "https://")):
+        return "publication_url", source_id
+    if "patent" in source_type.lower():
+        return "patent", source_id
+    return "source_id", source_id
 
 
 def _doi(text: str) -> str:
@@ -1061,14 +1073,15 @@ def _map_characterization(
 
 @dataclasses.dataclass(frozen=True)
 class SurfTable:
-    """A SURF table and the fields an export could not write.
+    """A SURF table and the fields it would not give back on import.
 
     Attributes:
         columns: Column names, in SURF order.
         rows: One mapping of column to cell text per reaction.
-        dropped: Number of reactions that held each field path SURF has no column
-            for, such as ``setup.vessel.type``. Repeated fields and map entries are
-            named without an index or key.
+        dropped: Number of reactions that held each field path the rows do not read
+            back as, such as ``setup.vessel.type``: fields SURF has no column for,
+            and fields whose cell reads back as something else or not at all.
+            Repeated fields and map entries are named without an index or key.
     """
 
     columns: list[str]
@@ -1086,8 +1099,8 @@ def write_surf(
         filename: Output path.
 
     Returns:
-        The number of reactions that held each field path the file has no column for;
-        see :class:`SurfTable`.
+        The number of reactions that held each field path the file does not read
+        back as; see :class:`SurfTable`.
     """
     table = dataset_to_surf(dataset)
     with pathlib.Path(filename).open("w", encoding="utf-8", newline="") as f:
@@ -1133,24 +1146,66 @@ def dataset_to_surf(dataset: dataset_pb2.Dataset) -> SurfTable:
 def _reaction_to_row(
     reaction: reaction_pb2.Reaction, findings: _Findings, label: str
 ) -> dict[str, str]:
-    """Builds a SURF row, clearing from ``reaction`` every field the row holds."""
+    """Builds a SURF row, clearing from ``reaction`` every field the row reads back as.
+
+    A field stays in ``reaction``, for the dropped report, when its cell would read
+    back as something else or not at all.
+    """
     row: dict[str, str] = {}
     _export_identifiers(reaction, row, findings, label)
     _export_provenance(reaction, row)
     _export_conditions(reaction, row)
     _export_inputs(reaction, row)
     _export_outcome(reaction, row)
-    if reaction.notes.procedure_details:
-        row["procedure"] = reaction.notes.procedure_details
+    procedure = _text_cell(reaction.notes.procedure_details)
+    if procedure is not None:
+        row["procedure"] = procedure
         reaction.notes.ClearField("procedure_details")
     comments = []
     for observation in reaction.observations:
-        if observation.comment:
-            comments.append(observation.comment)
+        comment = _text_cell(observation.comment)
+        if comment is not None:
+            comments.append(comment)
             observation.ClearField("comment")
     if comments:
         row["comment"] = "; ".join(comments)
     return row
+
+
+def _text_cell(text: str) -> str | None:
+    """Returns ``text`` as a cell that reads back as it, or None when none does.
+
+    Import strips each cell and reads the strings in ``_MISSING`` as empty, so such
+    text has no cell. Surrounding whitespace is not kept.
+    """
+    stripped = text.strip()
+    if not stripped or stripped in _MISSING:
+        return None
+    return stripped
+
+
+def _number_cell(value: float | None, *, minimum: float | None = None) -> str | None:
+    """Returns ``value`` as a cell, or None when import would not read it back.
+
+    Args:
+        value: Number to write, or None.
+        minimum: Smallest value the column's reader accepts, if it has one.
+    """
+    if value is None or not math.isfinite(value):
+        return None
+    if minimum is not None and value < minimum:
+        return None
+    return _format_number(value)
+
+
+_MessageT = TypeVar("_MessageT", bound=protobuf_message.Message)
+
+
+def _find(
+    repeated: Iterable[_MessageT], predicate: Callable[[_MessageT], object]
+) -> _MessageT | None:
+    """Returns the first element of ``repeated`` matching ``predicate``, or None."""
+    return next((element for element in repeated if predicate(element)), None)
 
 
 def _export_identifiers(
@@ -1160,121 +1215,189 @@ def _export_identifiers(
     label: str,
 ) -> None:
     """Writes rxn_id, rxn_type, and rxn_name from reaction identifiers."""
-    submitted = _take(
+    submitted = _find(
         reaction.identifiers,
         lambda identifier: (
             identifier.type == reaction_pb2.ReactionIdentifier.CUSTOM
             and identifier.details == updates.SUBMITTED_REACTION_ID_DETAILS
+            and _text_cell(identifier.value) is not None
         ),
     )
+    reaction_id = _text_cell(reaction.reaction_id)
     if submitted is not None:
-        row["rxn_id"] = submitted.value
-    elif reaction.reaction_id:
-        row["rxn_id"] = reaction.reaction_id
+        row["rxn_id"] = submitted.value.strip()
+        for field in ("type", "details", "value"):
+            submitted.ClearField(field)
+    elif reaction_id is not None:
+        row["rxn_id"] = reaction_id
         reaction.ClearField("reaction_id")
     else:
         findings.add(
-            "Reaction has no reaction_id or submitted ID; its rxn_id is empty, and "
-            "SURF readers skip rows without one",
+            "Reaction has no reaction_id or submitted ID that a SURF cell can hold; "
+            "its rxn_id is empty, and SURF readers skip rows without one",
             label,
         )
-    for column, details in (("rxn_name", "SURF rxn_name"), ("rxn_type", None)):
-        identifier = _take(
+    # rxn_name takes only its own identifier, so it goes first; rxn_type takes any
+    # other.
+    for column in ("rxn_name", "rxn_type"):
+        details = _REACTION_TYPE_DETAILS[column]
+        identifier = _find(
             reaction.identifiers,
-            lambda identifier, details=details: (
+            lambda identifier, column=column, details=details: (
                 identifier.type == reaction_pb2.ReactionIdentifier.REACTION_TYPE
-                and (details is None or identifier.details == details)
+                and (column == "rxn_type" or identifier.details == details)
+                and _text_cell(identifier.value) is not None
             ),
         )
-        if identifier is not None:
-            row[column] = identifier.value
-
-
-_MessageT = TypeVar("_MessageT", bound=protobuf_message.Message)
-
-
-def _take(
-    repeated: MutableSequence[_MessageT], predicate: Callable[[_MessageT], object]
-) -> _MessageT | None:
-    """Removes and returns the first element of ``repeated`` matching ``predicate``."""
-    for position, element in enumerate(repeated):
-        if predicate(element):
-            taken = type(element)()
-            taken.CopyFrom(element)
-            del repeated[position]
-            return taken
-    return None
+        if identifier is None:
+            continue
+        row[column] = identifier.value.strip()
+        identifier.ClearField("type")
+        identifier.ClearField("value")
+        # Import writes the column's own details, so other details are not restored.
+        if identifier.details == details:
+            identifier.ClearField("details")
 
 
 def _export_provenance(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> None:
     """Writes sources, the reaction date, and the record creator."""
     provenance = reaction.provenance
-    for column in _METADATA_COLUMNS:
-        if column in provenance.reaction_metadata:
-            value = provenance.reaction_metadata[column].string_value
-            if value:
-                row[column] = value
-                del provenance.reaction_metadata[column]
+    metadata = provenance.reaction_metadata
+    for column in ("source_type", "rxn_tech", "source_id"):
+        value = _metadata_cell(metadata, column)
+        if value is None:
+            continue
+        if column == "source_id" and _source_reading(
+            value, row.get("source_type", "")
+        ) != ("source_id", value):
+            continue
+        row[column] = value
+        del metadata[column]
     for field, source_type in (
         ("doi", "publication"),
         ("patent", "patent"),
         ("publication_url", "publication"),
     ):
-        value = getattr(provenance, field)
-        if value and "source_id" not in row:
-            row["source_id"] = value
-            row.setdefault("source_type", source_type)
-            provenance.ClearField(field)
-    if provenance.experiment_start.value:
-        row["rxn_date"] = provenance.experiment_start.value
+        value = _text_cell(getattr(provenance, field))
+        if value is None or "source_id" in row:
+            continue
+        written_type = row.get("source_type", source_type)
+        if _source_reading(value, written_type) != (field, value):
+            continue
+        row["source_id"] = value
+        row["source_type"] = written_type
+        provenance.ClearField(field)
+    experiment_start = _text_cell(provenance.experiment_start.value)
+    if experiment_start is not None:
+        row["rxn_date"] = experiment_start
         provenance.experiment_start.ClearField("value")
-    person = provenance.record_created.person
-    parts = [
-        person.name or person.username,
-        person.email,
-        person.orcid,
-        person.organization,
-    ]
-    if any(parts):
-        row["provenance"] = " ".join(part for part in parts if part)
-        for field in (
-            "name" if person.name else "username",
-            "email",
-            "orcid",
-            "organization",
-        ):
-            person.ClearField(field)
-    elif provenance.record_created.details:
-        row["provenance"] = provenance.record_created.details
-        provenance.record_created.ClearField("details")
+    _export_record_creator(provenance.record_created, row)
     if provenance.HasField("is_mined") and not provenance.is_mined:
         provenance.ClearField("is_mined")
+
+
+def _metadata_cell(
+    metadata: Mapping[str, reaction_pb2.Data], column: str
+) -> str | None:
+    """Returns the cell for a reaction_metadata entry import would write as it."""
+    if column not in metadata:
+        return None
+    data = metadata[column]
+    if (
+        data.WhichOneof("kind") != "string_value"
+        or data.format
+        or data.description not in ("", f"SURF {column}")
+    ):
+        return None
+    return _text_cell(data.string_value)
+
+
+def _export_record_creator(
+    record: reaction_pb2.RecordEvent, row: dict[str, str]
+) -> None:
+    """Writes the provenance cell, clearing the creator fields it reads back as.
+
+    Import reads a cell with an email address as a person, and any other cell as
+    ``record_created.details``.
+    """
+    person = record.person
+    parts = [
+        _text_cell(text) or ""
+        for text in (person.name, person.email, person.orcid, person.organization)
+    ]
+    text = " ".join(part for part in parts if part)
+    reading = _provenance_person(text)
+    if reading is not None:
+        row["provenance"] = text
+        for field in ("name", "email", "orcid", "organization"):
+            if getattr(reading, field) == getattr(person, field):
+                person.ClearField(field)
+        return
+    details = _text_cell(record.details)
+    if details is not None:
+        row["provenance"] = details
+        if _provenance_person(details) is None:
+            record.ClearField("details")
+    elif text:
+        # Without an email address the cell reads back as details, so the creator
+        # fields it holds stay in the dropped report.
+        row["provenance"] = text
 
 
 def _export_conditions(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> None:
     """Writes temperature, atmosphere, and stirring."""
     conditions = reaction.conditions
     setpoint = conditions.temperature.setpoint
-    celsius = _converted(setpoint, "degC")
+    celsius = _number_cell(_converted(setpoint, "degC"))
     if celsius is not None:
-        row["temperature_deg_c"] = _format_number(celsius)
-        setpoint.ClearField("value")
-        setpoint.ClearField("units")
-    atmosphere = conditions.pressure.atmosphere
-    if atmosphere.type == _Atmosphere.CUSTOM and atmosphere.details:
-        row["atmosphere"] = atmosphere.details
-        atmosphere.Clear()
-    elif atmosphere.type not in (_Atmosphere.UNSPECIFIED, _Atmosphere.CUSTOM):
-        row["atmosphere"] = _Atmosphere.AtmosphereType.Name(atmosphere.type)
-        atmosphere.ClearField("type")
-    stirring = conditions.stirring
-    if stirring.type == _Stirring.CUSTOM and stirring.details:
-        row["stirring_shaking"] = stirring.details
-        stirring.ClearField("type")
-        stirring.ClearField("details")
-    elif stirring.type not in (_Stirring.UNSPECIFIED, _Stirring.CUSTOM):
-        row["stirring_shaking"] = _Stirring.StirringMethodType.Name(stirring.type)
-        stirring.ClearField("type")
+        row["temperature_deg_c"] = celsius
+        _clear_value(setpoint)
+    _export_vocabulary(
+        conditions.pressure.atmosphere,
+        "atmosphere",
+        _Atmosphere.AtmosphereType.Name,
+        _ATMOSPHERES,
+        row,
+    )
+    _export_vocabulary(
+        conditions.stirring,
+        "stirring_shaking",
+        _Stirring.StirringMethodType.Name,
+        _STIRRING_METHODS,
+        row,
+    )
+
+
+def _export_vocabulary(
+    message: reaction_pb2.PressureConditions.Atmosphere
+    | reaction_pb2.StirringConditions,
+    column: str,
+    type_name: Callable[[int], str],
+    vocabulary: Mapping[str, int],
+    row: dict[str, str],
+) -> None:
+    """Writes an atmosphere or stirring method as its type name or CUSTOM details.
+
+    Args:
+        message: Message with ``type`` and ``details`` fields.
+        column: Column to write.
+        type_name: Returns the name of a ``type`` value.
+        vocabulary: Cell keywords import reads as each type other than CUSTOM.
+        row: Row to write into.
+    """
+    if type_name(message.type) == "CUSTOM":
+        text = _text_cell(message.details)
+        if (
+            text is not None
+            and _keyword(text) not in vocabulary
+            and _keyword(text) not in _UNSPECIFIED_TEXT
+        ):
+            row[column] = text
+            message.ClearField("type")
+            message.ClearField("details")
+    elif type_name(message.type) != "UNSPECIFIED":
+        row[column] = type_name(message.type)
+        message.ClearField("type")
 
 
 def _converted(message: ord_schema.UnitMessage, unit: str) -> float | None:
@@ -1288,7 +1411,10 @@ def _converted(message: ord_schema.UnitMessage, unit: str) -> float | None:
 
 
 def _export_inputs(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> None:
-    """Writes each input component with its equivalents or solvent fraction."""
+    """Writes each input component with its equivalents or solvent fraction.
+
+    A component with no identifier SURF can hold is skipped, as import drops it.
+    """
     counts: collections.Counter[str] = collections.Counter()
     components = []
     for key in sorted(
@@ -1298,12 +1424,14 @@ def _export_inputs(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> None
             prefix = _EXPORT_PREFIXES.get(component.reaction_role)
             if prefix is None:
                 continue
+            column = f"{prefix}_{counts[prefix] + 1}"
+            if not _export_compound(component, column, row):
+                continue
             counts[prefix] += 1
-            column = f"{prefix}_{counts[prefix]}"
-            _export_compound(component, column, row)
             component.ClearField("reaction_role")
-            if component.source.lot:
-                row[f"{column}_lot"] = component.source.lot
+            lot = _text_cell(component.source.lot)
+            if lot is not None:
+                row[f"{column}_lot"] = lot
                 component.source.ClearField("lot")
             components.append((column, component))
     scale = _scale(components)
@@ -1312,6 +1440,8 @@ def _export_inputs(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> None
         for column, component in components
         if column.startswith("solvent_")
         and (liters := _converted(component.amount.volume, "L")) is not None
+        and math.isfinite(liters)
+        and liters >= 0
     ]
     solvents = [column for column, _ in components if column.startswith("solvent_")]
     total_volume = sum(liters for _, liters in solvent_volumes)
@@ -1332,8 +1462,11 @@ def _export_inputs(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> None
                     _clear_value(component.amount.volume)
         elif scale is not None:
             moles = _converted(component.amount.moles, "mol")
-            if moles is not None:
-                row[f"{column}_eq"] = _format_number(moles / scale)
+            equivalents = _number_cell(
+                None if moles is None else moles / scale, minimum=0
+            )
+            if equivalents is not None:
+                row[f"{column}_eq"] = equivalents
                 _clear_value(component.amount.moles)
 
 
@@ -1351,13 +1484,14 @@ def _scale(components: list[tuple[str, reaction_pb2.Compound]]) -> float | None:
         if component.is_limiting
         and (moles := _converted(component.amount.moles, "mol")) is not None
     ]
-    if len(limiting) == 1 and limiting[0] > 0:
+    if len(limiting) == 1 and math.isfinite(limiting[0]) and limiting[0] > 0:
         return limiting[0]
     reactants = [
         moles
         for column, component in components
         if column.startswith("startingmat_")
         and (moles := _converted(component.amount.moles, "mol")) is not None
+        and math.isfinite(moles)
         and moles > 0
     ]
     return min(reactants) if reactants else None
@@ -1367,44 +1501,64 @@ def _export_compound(
     compound: reaction_pb2.Compound | reaction_pb2.ProductCompound,
     column: str,
     row: dict[str, str],
-) -> None:
-    """Writes structure, CAS number, and name identifiers, clearing those it uses."""
-    smiles = _take(
+) -> bool:
+    """Writes SMILES, InChI, CAS number, and name cells for a compound.
+
+    Each identifier written has the fields import restores cleared. A structure held
+    only as a MolBlock or CXSMILES is written as the SMILES it reads as, and the
+    identifier itself stays in the dropped report.
+
+    Returns:
+        Whether any cell was written; import drops a component without one.
+    """
+    written = False
+    smiles = _find(
         compound.identifiers,
-        lambda identifier: identifier.type == _Identifier.SMILES and identifier.value,
+        lambda identifier: (
+            identifier.type == _Identifier.SMILES
+            and _text_cell(identifier.value) is not None
+        ),
     )
     if smiles is not None:
-        row[f"{column}_smiles"] = smiles.value
+        row[f"{column}_smiles"] = smiles.value.strip()
+        smiles.ClearField("type")
+        smiles.ClearField("value")
+        written = True
     else:
-        # A structure held only as a MolBlock or CXSMILES is written as the SMILES
-        # it reads as. An InChI stays for the inchi column below.
-        for identifier in list(message_helpers.structural_identifiers(compound)):
+        for identifier in message_helpers.structural_identifiers(compound):
             canonical = message_helpers.canonical_smiles_for_identifier(
                 identifier.type, identifier.value
             )
             if canonical:
                 row[f"{column}_smiles"] = canonical
-                if identifier.type != _Identifier.INCHI:
-                    _take(
-                        compound.identifiers,
-                        lambda other, used=identifier: other == used,
-                    )
+                written = True
                 break
-    for field, identifier_types in (
-        ("inchi", (_Identifier.INCHI,)),
-        ("cas", (_Identifier.CAS_NUMBER,)),
-        ("name", (_Identifier.NAME, _Identifier.IUPAC_NAME)),
+    for field, identifier_type in (
+        ("inchi", _Identifier.INCHI),
+        ("cas", _Identifier.CAS_NUMBER),
+        ("name", _Identifier.NAME),
+        ("name", _Identifier.IUPAC_NAME),
     ):
-        for identifier_type in identifier_types:
-            identifier = _take(
-                compound.identifiers,
-                lambda identifier, wanted=identifier_type: (
-                    identifier.type == wanted and identifier.value
-                ),
-            )
-            if identifier is not None:
-                row[f"{column}_{field}"] = identifier.value
-                break
+        if f"{column}_{field}" in row:
+            continue
+        identifier = _find(
+            compound.identifiers,
+            lambda identifier, wanted=identifier_type: (
+                identifier.type == wanted
+                and _text_cell(identifier.value) is not None
+                # Import records a CAS number with a wrong check digit as a name.
+                and (wanted != _Identifier.CAS_NUMBER or _cas_number(identifier.value))
+            ),
+        )
+        if identifier is None:
+            continue
+        row[f"{column}_{field}"] = identifier.value.strip()
+        written = True
+        identifier.ClearField("value")
+        # An IUPAC name reads back as a NAME, so its type stays in the report.
+        if identifier_type != _Identifier.IUPAC_NAME:
+            identifier.ClearField("type")
+    return written
 
 
 def _export_outcome(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> None:
@@ -1412,17 +1566,20 @@ def _export_outcome(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> Non
     if not reaction.outcomes:
         return
     outcome = reaction.outcomes[0]
-    hours = _converted(outcome.reaction_time, "h")
+    hours = _number_cell(_converted(outcome.reaction_time, "h"))
     if hours is not None:
-        row["time_h"] = _format_number(hours)
-        outcome.reaction_time.ClearField("value")
-        outcome.reaction_time.ClearField("units")
+        row["time_h"] = hours
+        _clear_value(outcome.reaction_time)
     # Analysis fields some written cell carries back, by analysis key. They are
     # cleared once every product is written, as products may share an analysis.
     preserved: dict[str, set[str]] = collections.defaultdict(set)
-    for index, product in enumerate(outcome.products, start=1):
-        column = f"product_{index}"
-        _export_compound(product, column, row)
+    count = 0
+    for product in outcome.products:
+        # A product with no identifier SURF can hold is skipped, as import drops it.
+        column = f"product_{count + 1}"
+        if not _export_compound(product, column, row):
+            continue
+        count += 1
         if product.reaction_role in (_ReactionRole.UNSPECIFIED, _ReactionRole.PRODUCT):
             product.ClearField("reaction_role")
         _export_measurements(outcome, product, column, row, preserved)
@@ -1452,12 +1609,17 @@ def _export_measurements(
         key = measurement.analysis_key
         analysis = outcome.analyses.get(key) if key else None
         cell = ""
+        percentage = (
+            _number_cell(measurement.percentage.value, minimum=0)
+            if measurement.percentage.HasField("value")
+            else None
+        )
         if (
             measurement.type == reaction_pb2.ProductMeasurement.YIELD
-            and measurement.HasField("percentage")
+            and percentage is not None
             and f"{column}_yield" not in row
         ):
-            row[f"{column}_yield"] = _format_number(measurement.percentage.value)
+            row[f"{column}_yield"] = percentage
             measurement.percentage.ClearField("value")
             measurement.ClearField("type")
             if analysis is None:
@@ -1470,7 +1632,7 @@ def _export_measurements(
         elif (
             measurement.type == reaction_pb2.ProductMeasurement.IDENTITY
             and analysis is not None
-            and analysis.details
+            and (text := _text_cell(analysis.details)) is not None
         ):
             field = (
                 "nmr"
@@ -1482,10 +1644,10 @@ def _export_measurements(
             if field is None or f"{column}_{field}" in row:
                 continue
             cell = f"{column}_{field}"
-            row[cell] = analysis.details
+            row[cell] = text
             measurement.ClearField("type")
             preserved[key].add("details")
-            if _identity_analysis_type(field, analysis.details) == analysis.type:
+            if _identity_analysis_type(field, text) == analysis.type:
                 preserved[key].add("type")
         if cell:
             measurement.ClearField("analysis_key")
@@ -1506,8 +1668,10 @@ def _export_yield_type(analysis: reaction_pb2.Analysis) -> tuple[str, set[str]]:
         analysis fields that reading the text back restores.
     """
     candidates = []
-    if analysis.details:
-        candidates.append(analysis.details)
+    details = _text_cell(analysis.details)
+    # Import makes no analysis for "unknown" or "unspecified".
+    if details is not None and details.lower() not in _UNSPECIFIED_TEXT:
+        candidates.append(details)
     if analysis.type == _Analysis.WEIGHT:
         candidates.append("isolated")
     if analysis.type not in (_Analysis.UNSPECIFIED, _Analysis.CUSTOM):
@@ -1526,7 +1690,7 @@ def _export_yield_type(analysis: reaction_pb2.Analysis) -> tuple[str, set[str]]:
         return "", set()
     text = (exact or matching)[0]
     fields = {"type"}
-    if text == analysis.details:
+    if text == details:
         fields.add("details")
     if (readings[text][1] or None) == isolated:
         fields.add("is_of_isolated_species")

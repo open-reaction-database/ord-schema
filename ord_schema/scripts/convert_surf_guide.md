@@ -8,7 +8,7 @@ SURF, the Simple User-Friendly Reaction Format, is a tab-separated table with on
 Two scripts convert between SURF and ORD:
 
 - `convert_surf_to_ord.py` reads a SURF file into an ORD `Dataset`.
-- `convert_ord_to_surf.py` writes an ORD `Dataset` as a SURF file, and lists every field SURF has no column for.
+- `convert_ord_to_surf.py` writes an ORD `Dataset` as a SURF file, and lists every field the file would not give back on import.
 
 Both are thin wrappers over [`ord_schema/surf.py`](../surf.py): `read_surf` / `surf_to_dataset` and `write_surf` / `dataset_to_surf`.
 
@@ -124,26 +124,30 @@ uv run python -m ord_schema.scripts.convert_ord_to_surf \
 Export reverses the mapping above, with these choices:
 
 - `rxn_id` is the submitted reaction ID when there is one, else `reaction_id`. A reaction with neither is written with an empty `rxn_id`, which SURF readers skip, and a warning.
+- A component or product with no SMILES, InChI, CAS number, or name that SURF can hold is skipped, since import drops it, and all its fields are reported.
 - `scale_mol` is the moles of the one input component marked `is_limiting`, or else of the smallest reactant. Each component's equivalents are its moles divided by that scale.
 - `concentration_mol_l` is `scale_mol` over the total solvent volume, and each solvent's fraction is its share of that total. Both are written only when every solvent has a volume. Without a `scale_mol`, the fractions are still written, but the volumes they came from are reported as dropped.
 - Only the first outcome is written, and only each product's first yield, NMR, and MS.
 - A yield's analysis is written as its details when they read back as the same analysis type, as `isolated` for a weight of isolated species, and otherwise as the type's name, such as `LC`. Details that would read back as another type are reported as dropped, and so is an analysis that no text reads back as, such as `CUSTOM` without details.
 - An NMR or MS cell holds the analysis details. An analysis type the text does not read back as, such as `MSMS`, is reported as dropped.
-- A structure held only as a MolBlock or CXSMILES is written as the SMILES it reads as.
-- Atmospheres and stirring methods are written as their enum names, such as `ARGON`. `UNSPECIFIED` is written as an empty cell.
+- A structure held only as a MolBlock or CXSMILES is written as the SMILES it reads as. The identifier itself is reported, since the cell reads back as a SMILES.
+- A CAS number with a wrong check digit is not written, since import reads it as a name. An IUPAC name is written in the name column, and its type is reported, since it reads back as a `NAME`.
+- The provenance cell is `name email ORCID organization` for a record creator with an email address. A username is reported, since import has no place for one. A creator without an email address is still written, but import reads that cell as `record_created.details`, so the creator's fields are reported.
+- Text that import reads as empty, such as `NA`, `null`, or `None`, is not written, and its field is reported. Surrounding whitespace is not kept.
+- Atmospheres and stirring methods are written as their enum names, such as `ARGON`. `UNSPECIFIED` is written as an empty cell. `CUSTOM` details are written only when import would read them back as `CUSTOM`, so details such as `argon` are reported instead.
 - Numbers are written to six significant digits, since ORD stores single-precision floats.
 - Columns appear in SURF order. The constant columns of SURF's template are always written, even when empty.
 
-Every field SURF has no column for is reported after the export, with the number of reactions that held it:
+Every field the SURF file would not give back on import is reported after the export, with the number of reactions that held it. That covers fields SURF has no column for, and fields whose cell reads back as something else or not at all:
 
 ```text
-SURF has no column for these fields, which were dropped:
+The SURF file does not read back as these fields, which were dropped:
   setup.vessel.type: 12 of 12 reaction(s)
   workups.type: 12 of 12 reaction(s)
   ...
 ```
 
-`dataset_to_surf` returns the same counts as `SurfTable.dropped`. Repeated fields and map entries are named without an index or key. A value that is written keeps its `precision` in the report, since SURF has no column for it.
+`dataset_to_surf` returns the same counts as `SurfTable.dropped`. Repeated fields and map entries are named without an index or key. A value that is written keeps its `precision` in the report, since SURF has no column for precision.
 
 ### Round trips
 

@@ -15,8 +15,8 @@
 r"""Converts an ORD Dataset to a SURF file.
 
 Each Reaction becomes one SURF row; see ord_schema.surf for the mapping and the SURF
-version it follows. Every field SURF has no column for is listed at the end, with the
-number of reactions that held it.
+version it follows. Every field the file would not give back on import is listed at
+the end, with the number of reactions that held it.
 
 Example usage::
 
@@ -80,7 +80,8 @@ def main(args: argparse.Namespace) -> None:
             )
         )
         logger.warning(
-            "SURF has no column for these fields, which were dropped:\n%s", lines
+            "The SURF file does not read back as these fields, which were dropped:\n%s",
+            lines,
         )
 
 
