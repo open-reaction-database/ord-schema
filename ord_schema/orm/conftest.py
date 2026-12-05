@@ -33,10 +33,11 @@ import re
 from collections.abc import Callable, Iterator
 
 import pytest
+from pytest_postgresql import factories
+from pytest_postgresql.executors import PostgreSQLExecutor
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import URL, Engine
 from sqlalchemy.orm import Session
-from testing.postgresql import Postgresql
 
 from ord_schema.datasets import load_dataset
 from ord_schema.orm.database import add_dataset, prepare_database, update_derived_data
@@ -45,23 +46,34 @@ _SERIAL = itertools.count(1)
 _PREPARED = "template_prepared"
 _LOADED = "template_loaded"
 
+# The cluster every database in this session lives in: initialized in a temporary
+# directory, started on a free port, stopped and removed at the end of the session.
+postgres = factories.postgresql_proc()
 
-def _url(postgres: Postgresql, database: str | None = None) -> str:
+
+def _url(postgres: PostgreSQLExecutor, database: str) -> str:
     """Returns the psycopg URL for one database of the session's cluster.
 
     Args:
         postgres: The running cluster.
-        database: Which database, or None for the cluster's own.
+        database: Which database to connect to.
 
     Returns:
-        The URL, with the driver named. See
+        The URL, with the driver named and any password spelled out, since a subprocess
+        connects with it. See
         https://docs.sqlalchemy.org/en/20/dialects/postgresql.html#module-sqlalchemy.dialects.postgresql.psycopg.
     """
-    raw = postgres.url() if database is None else postgres.url(database=database)
-    return re.sub("postgresql://", "postgresql+psycopg://", raw)
+    return URL.create(
+        "postgresql+psycopg",
+        username=postgres.user,
+        password=postgres.password,
+        host=postgres.host,
+        port=postgres.port,
+        database=database,
+    ).render_as_string(hide_password=False)
 
 
-def _engine(postgres: Postgresql, database: str) -> Engine:
+def _engine(postgres: PostgreSQLExecutor, database: str) -> Engine:
     """Returns an engine on one database of the session's cluster.
 
     Args:
@@ -74,7 +86,24 @@ def _engine(postgres: Postgresql, database: str) -> Engine:
     return create_engine(_url(postgres, database), future=True)
 
 
-def _clone(postgres: Postgresql, template: str, name: str) -> None:
+def _admin(postgres: PostgreSQLExecutor) -> Engine:
+    """Returns an engine for creating and dropping databases.
+
+    Args:
+        postgres: The running cluster.
+
+    Returns:
+        An AUTOCOMMIT engine on the cluster's maintenance database, since neither
+        CREATE DATABASE nor DROP DATABASE can run inside a transaction block.
+    """
+    return create_engine(
+        _url(postgres, postgres.maintenance_dbname),
+        future=True,
+        isolation_level="AUTOCOMMIT",
+    )
+
+
+def _clone(postgres: PostgreSQLExecutor, template: str, name: str) -> None:
     """Copies ``template`` into a new database.
 
     Args:
@@ -83,8 +112,7 @@ def _clone(postgres: Postgresql, template: str, name: str) -> None:
             why every builder below disposes its engine before returning.
         name: The database to create.
     """
-    # AUTOCOMMIT because CREATE DATABASE cannot run inside a transaction block.
-    admin = create_engine(_url(postgres), future=True, isolation_level="AUTOCOMMIT")
+    admin = _admin(postgres)
     try:
         with admin.connect() as connection:
             connection.execute(text(f'CREATE DATABASE "{name}" TEMPLATE "{template}"'))
@@ -114,14 +142,14 @@ def _clone(postgres: Postgresql, template: str, name: str) -> None:
         admin.dispose()
 
 
-def _drop(postgres: Postgresql, name: str) -> None:
+def _drop(postgres: PostgreSQLExecutor, name: str) -> None:
     """Removes a database the session is done with.
 
     Args:
         postgres: The running cluster.
         name: The database to drop.
     """
-    admin = create_engine(_url(postgres), future=True, isolation_level="AUTOCOMMIT")
+    admin = _admin(postgres)
     try:
         with admin.connect() as connection:
             connection.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
@@ -129,15 +157,8 @@ def _drop(postgres: Postgresql, name: str) -> None:
         admin.dispose()
 
 
-@pytest.fixture(scope="session", name="postgres")
-def postgres_fixture() -> Iterator[Postgresql]:
-    """The cluster every database in this session lives in."""
-    with Postgresql() as postgres:
-        yield postgres
-
-
 @pytest.fixture(scope="session", name="prepared_template")
-def prepared_template_fixture(postgres: Postgresql) -> str:
+def prepared_template_fixture(postgres: PostgreSQLExecutor) -> str:
     """Builds a template holding the ORM schema, and returns its name."""
     _clone(postgres, "template1", _PREPARED)
     engine = _engine(postgres, _PREPARED)
@@ -149,7 +170,9 @@ def prepared_template_fixture(postgres: Postgresql) -> str:
 
 
 @pytest.fixture(scope="session", name="loaded_template")
-def loaded_template_fixture(postgres: Postgresql, prepared_template: str) -> str:
+def loaded_template_fixture(
+    postgres: PostgreSQLExecutor, prepared_template: str
+) -> str:
     """Builds a template holding the schema and the example dataset, and names it."""
     _clone(postgres, prepared_template, _LOADED)
     engine = _engine(postgres, _LOADED)
@@ -176,7 +199,7 @@ def loaded_template_fixture(postgres: Postgresql, prepared_template: str) -> str
 
 @pytest.fixture(name="databases")
 def databases_fixture(
-    postgres: Postgresql, request: pytest.FixtureRequest
+    postgres: PostgreSQLExecutor, request: pytest.FixtureRequest
 ) -> Iterator[Callable[[str], tuple[Engine, str]]]:
     """Returns a factory cloning a template, and cleans up everything it made.
 

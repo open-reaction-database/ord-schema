@@ -17,7 +17,7 @@ uv lock  # after changing dependencies in pyproject.toml
 
 ## Gotchas
 
-- ORM tests start PostgreSQL through `testing.postgresql`, so `initdb` must be on `PATH`; without it they fail with `command not found: initdb`. It must come from a Postgres with the RDKit cartridge, since `rdkit_mappers_test.py` has no skip for its absence. CI installs conda-forge `rdkit-postgresql` (`.github/conda-postgres.yml`).
+- ORM tests start PostgreSQL through `pytest-postgresql`, which finds `pg_ctl` through `pg_config` or `PATH`; without either they fail with `ExecutableMissingException: Could not find pg_ctl`. It must come from a Postgres with the RDKit cartridge, since `rdkit_mappers_test.py` has no skip for its absence. CI installs conda-forge `rdkit-postgresql` (`.github/conda-postgres.yml`).
 - Live PubChem/OPSIN resolver tests run by default; set `ORD_LIVE_RESOLVERS=false` to skip them offline.
 - `ord_schema/proto/*_pb2.py` and `*_pb2.pyi` are generated: regenerate them, never hand-edit, and commit them as the hooks leave them. The addlicense hook heads each `*_pb2.py` and skips the `*_pb2.pyi` stubs, which carry no header. CI fails on drift and runs `buf breaking` against `main` and the last release.
 - Three submission notebooks (listed in `.github/workflows/run_tests.yml`) compare stored output under nbval; after changing what one prints, run `uv run jupyter execute --inplace <notebook>`. Running notebooks locally rewrites the tracked `examples/tools/set_dative_bonds/output.csv`; revert it unless updating it is the point.

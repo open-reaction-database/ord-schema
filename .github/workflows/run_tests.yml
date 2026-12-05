@@ -87,7 +87,7 @@ jobs:
       - name: Install ord_schema
         run: uv sync --extra tests --locked
       - name: Run tests
-        # -l activates the conda environment so testing.postgresql finds initdb; -eo pipefail
+        # -l activates the conda environment so pytest-postgresql finds pg_ctl; -eo pipefail
         # because a bare `shell:` string is used verbatim, and without -e a failing pytest is
         # masked by the coverage report below, whose exit code would become the step's.
         shell: bash -leo pipefail {0}

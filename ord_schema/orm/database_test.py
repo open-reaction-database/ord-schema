@@ -1286,7 +1286,8 @@ def test_a_finished_test_leaves_no_database_behind(test_session):
         .scalars()
         .all()
     )
-    # The cluster's own database, the two templates, and whatever this test is using.
-    expected = {"test", "template_prepared", "template_loaded"}
+    # The two templates and whatever this test is using. The fixture's own template is
+    # marked IS_TEMPLATE, so the query above leaves it out.
+    expected = {"template_prepared", "template_loaded"}
     current = test_session.execute(text("SELECT current_database()")).scalar()
     assert listed <= expected | {current}, sorted(listed - expected - {current})
