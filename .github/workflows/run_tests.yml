@@ -34,7 +34,9 @@ jobs:
   test_ord_schema:
     strategy:
       matrix:
-        os: ["ubuntu-latest", "macos-latest"]
+        # Linux only: macOS runners are a scarce shared queue. The single-entry os axis stays
+        # because it is part of each job's check name, which the main ruleset requires.
+        os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     runs-on: ${{ matrix.os }}
     env:
@@ -87,10 +89,10 @@ jobs:
         # masked by the coverage report below, whose exit code would become the step's.
         shell: bash -leo pipefail {0}
         # Exercise the live PubChem/OPSIN resolver smoke tests on a single matrix
-        # entry only; running them on all 8 jobs at once trips PubChem's per-IP
+        # entry only; running them on every entry at once trips PubChem's per-IP
         # throttling (503 ServerBusy). Other entries skip them (see resolvers_test).
         env:
-          ORD_LIVE_RESOLVERS: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
+          ORD_LIVE_RESOLVERS: ${{ matrix.python-version == '3.12' }}
         run: |
           uv run coverage erase
           # -n auto: the ORM tests run one PostgreSQL cluster per xdist worker and clone a
@@ -111,7 +113,8 @@ jobs:
   test_notebooks:
     strategy:
       matrix:
-        os: ["ubuntu-latest", "macos-latest"]
+        # Linux only, with the os axis kept for the required check names (see test_ord_schema).
+        os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     runs-on: ${{ matrix.os }}
     steps:
