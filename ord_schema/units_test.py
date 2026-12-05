@@ -57,6 +57,18 @@ def resolver() -> units.UnitResolver:
         ("2.5e+3 g", reaction_pb2.Mass(value=2500, units=reaction_pb2.Mass.GRAM)),
         ("2.5E+3g", reaction_pb2.Mass(value=2500, units=reaction_pb2.Mass.GRAM)),
         ("1e07 s", reaction_pb2.Time(value=1e7, units=reaction_pb2.Time.SECOND)),
+        (".5 h", reaction_pb2.Time(value=0.5, units=reaction_pb2.Time.HOUR)),
+        (
+            "-.5 °C",
+            reaction_pb2.Temperature(
+                value=-0.5, units=reaction_pb2.Temperature.CELSIUS
+            ),
+        ),
+        (
+            ".5±.1g",
+            reaction_pb2.Mass(value=0.5, precision=0.1, units=reaction_pb2.Mass.GRAM),
+        ),
+        (".5e3 s", reaction_pb2.Time(value=500, units=reaction_pb2.Time.SECOND)),
         (
             "0.12 nL",
             reaction_pb2.Volume(value=0.12, units=reaction_pb2.Volume.NANOLITER),
@@ -237,6 +249,10 @@ def test_compute_solute_quantity(resolver, volume, concentration, expected):
             "5\u201410 min",
             reaction_pb2.Time(value=7.5, precision=2.5, units=reaction_pb2.Time.MINUTE),
         ),
+        (
+            ".5-1.5 h",
+            reaction_pb2.Time(value=1, precision=0.5, units=reaction_pb2.Time.HOUR),
+        ),
         # A leading dash is a negative sign and the next one separates the range, as
         # with hyphens.
         (
@@ -286,6 +302,9 @@ def test_resolve_reads_dashes_as_hyphens(resolver, dash, template):
         ("1.21 GW", "unrecognized units"),
         ("15.0 ML 20.0 L", "string does not contain a value with units"),
         ("15.0. ML", "string does not contain a value with units"),
+        (". h", "string does not contain a value with units"),
+        ("-. h", "string does not contain a value with units"),
+        ("..5 h", "string does not contain a value with units"),
         ("1 h-2 h", "string does not contain a value with units"),
         ("5.2 m", "ambiguous"),
         ("1e++07 s", "string does not contain a value with units"),

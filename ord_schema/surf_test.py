@@ -356,6 +356,7 @@ def test_row_without_rxn_id_is_reported(caplog):
     [
         ("60", 60, 0, reaction_pb2.Temperature.CELSIUS),
         ("-78", -78, 0, reaction_pb2.Temperature.CELSIUS),
+        ("-.5", -0.5, 0, reaction_pb2.Temperature.CELSIUS),
         ("25-100", 62.5, 37.5, reaction_pb2.Temperature.CELSIUS),
         ("300 K", 300, 0, reaction_pb2.Temperature.KELVIN),
     ],
@@ -391,6 +392,13 @@ def test_unparsed_condition_cells_are_kept_in_details(caplog):
 def test_time_with_its_own_unit():
     time = _reaction({"time_h": "30 min"}).outcomes[0].reaction_time
     assert (time.value, time.units) == (30, reaction_pb2.Time.MINUTE)
+
+
+def test_time_with_a_leading_decimal_point():
+    reaction = _reaction({"time_h": ".5"})
+    time = reaction.outcomes[0].reaction_time
+    assert (time.value, time.units) == (0.5, reaction_pb2.Time.HOUR)
+    assert not reaction.conditions.details
 
 
 @pytest.mark.parametrize(
