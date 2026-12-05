@@ -301,6 +301,48 @@ message Compound {
   // defined in the analyses map.
   map<string, Analysis> analyses = 8;
   Texture texture = 9;
+  // A name for this compound that is unique among the labels in its reaction,
+  // so a CompoundRelation can refer to it. Like an analysis key, it carries no
+  // meaning outside of this cross-referencing.
+  string label = 10;
+  // Relations from this compound to other compounds in the same reaction.
+  repeated CompoundRelation relations = 11;
+}
+
+/**
+ * A typed relation from the compound that holds it to another compound in the
+ * same reaction, such as the minor enantiomer of a product or the solvent of a
+ * stock solution. The other compound is named by its label, as a
+ * ProductMeasurement names its analysis by key; compound identifiers cannot
+ * serve, since two compounds in one reaction may share them.
+ *
+ * A symmetric relation (ENANTIOMER_OF, DIASTEREOMER_OF) needs to be recorded on
+ * only one of the two compounds.
+ */
+message CompoundRelation {
+  enum CompoundRelationType {
+    UNSPECIFIED = 0;
+    CUSTOM = 1;
+    // This compound is the enantiomer of the target.
+    ENANTIOMER_OF = 2;
+    // This compound is a diastereomer of the target, including E/Z isomers.
+    DIASTEREOMER_OF = 3;
+    // This compound was made from the target by a known transformation, e.g. a
+    // product derivatized for analysis (a Mosher ester, a silyl ether for GC).
+    DERIVATIVE_OF = 4;
+    // This compound was dissolved in the target before it was added, e.g. the
+    // solute and solvent of a stock solution or an amalgam. The two are usually
+    // components of the same input.
+    DISSOLVED_IN = 5;
+    // This compound formed from the target in the reaction vessel, e.g. a
+    // byproduct from the reagent it came from. A compound formed from several
+    // compounds holds one relation for each.
+    FORMED_FROM = 6;
+  }
+  CompoundRelationType type = 1;
+  string details = 2;
+  // The label of the other compound (Compound.label or ProductCompound.label).
+  string target_label = 3;
 }
 
 message ReactionRole {
@@ -922,6 +964,12 @@ message ProductCompound {
   // whether desired or undesired. Recovered starting materials can be
   // specified as REACTANT, REAGENT, CATALYST, etc. as appropriate.
   ReactionRole.ReactionRoleType reaction_role = 7;
+  // A name for this product that is unique among the labels in its reaction;
+  // see Compound.label.
+  string label = 8;
+  // Relations from this product to other compounds in the same reaction, e.g.
+  // the minor enantiomer to the major one when the outcome reports an EE.
+  repeated CompoundRelation relations = 9;
 }
 
 message ProductMeasurement {
