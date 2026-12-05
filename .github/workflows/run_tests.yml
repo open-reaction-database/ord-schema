@@ -35,8 +35,7 @@ jobs:
     strategy:
       matrix:
         # Every Python version runs on Linux; macOS runners are a scarce shared queue, so macOS
-        # runs one. The main ruleset requires the (ubuntu-latest, 3.12) and (macos-latest, 3.12)
-        # check names, so changing either entry means changing the ruleset too.
+        # runs one.
         os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         include:
