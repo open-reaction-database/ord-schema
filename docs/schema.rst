@@ -103,7 +103,9 @@ Setup
 =====
 
 The ``ReactionSetup`` message defines information about the reaction vessel,
-including materials, attachments, and preparations.
+including materials, attachments, and preparations. Its ``features`` map holds
+supplementary data that no other field covers, such as a photograph of the
+apparatus.
 
 .. image:: images/setup.png
    :scale: 70
@@ -118,6 +120,9 @@ electrochemistry, and photochemistry as used in the reaction.
 .. image:: images/conditions.png
    :scale: 70
    :align: center
+
+The ``features`` map holds supplementary data about the conditions that no other
+field covers, such as microwave power.
 
 Notes
 =====
@@ -134,7 +139,9 @@ Workups
 =======
 
 A list of ``ReactionWorkup`` messages that defines a sequence of workup actions
-(e.g., quenches, separations) prior to analysis.
+(e.g., quenches, separations) prior to analysis. Each step's ``features`` map
+holds supplementary data that no other field covers, such as an instrument
+method file.
 
 .. image:: images/workups.png
    :scale: 70
@@ -151,7 +158,9 @@ Outcomes
 ========
 
 A list of ``ReactionOutcome`` messages that include timestamped analyses,
-analytical data, and observed/desired products.
+analytical data, and observed/desired products. Each outcome's ``features`` map
+holds supplementary data about the outcome as a whole, such as a mass balance;
+data about one product go in that product's ``features``.
 
 .. image:: images/outcomes.png
    :scale: 70

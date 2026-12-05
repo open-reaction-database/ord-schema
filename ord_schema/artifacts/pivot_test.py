@@ -227,9 +227,12 @@ def _second_reaction() -> reaction_pb2.Reaction:
     reaction.conditions.electrochemistry.measurements.add(
         current={"value": 2.0, "units": "AMPERE"}
     )
+    reaction.setup.features["only"].string_value = "recorded"
+    reaction.conditions.features["only"].string_value = "recorded"
     reaction.observations.add(comment="also recorded")
     workup = reaction.workups.add(type=reaction_pb2.ReactionWorkup.FILTRATION)
     _fill_input(workup.input, components=1)
+    workup.features["only"].string_value = "recorded"
     workup.temperature.measurements.add(
         type=reaction_pb2.TemperatureConditions.TemperatureMeasurement.THERMOCOUPLE_EXTERNAL
     )
@@ -237,6 +240,7 @@ def _second_reaction() -> reaction_pb2.Reaction:
     outcome_analysis = outcome.analyses["other"]
     outcome_analysis.type = reaction_pb2.Analysis.GC
     outcome_analysis.data["datum"].string_value = "recorded"
+    outcome.features["only"].string_value = "recorded"
     product = outcome.products.add(is_desired_product=True)
     product.identifiers.add(type=reaction_pb2.CompoundIdentifier.NAME, value="ethanol")
     product.features["only"].string_value = "recorded"
@@ -285,10 +289,15 @@ def populated(tmp_path_factory) -> pathlib.Path:
     reaction.conditions.electrochemistry.measurements.add(
         current={"value": 1.0, "units": "AMPERE"}
     )
+    for key in ("first", "second"):
+        reaction.setup.features[key].string_value = "recorded"
+        reaction.conditions.features[key].string_value = "recorded"
     reaction.observations.add(comment="recorded")
     reaction.workups.add(type=reaction_pb2.ReactionWorkup.FILTRATION)
     workup = reaction.workups.add(type=reaction_pb2.ReactionWorkup.EXTRACTION)
     _fill_input(workup.input, components=2)
+    workup.features["first"].string_value = "recorded"
+    workup.features["second"].string_value = "recorded"
     workup.temperature.measurements.add(
         type=reaction_pb2.TemperatureConditions.TemperatureMeasurement.THERMOCOUPLE_INTERNAL
     )
@@ -297,6 +306,8 @@ def populated(tmp_path_factory) -> pathlib.Path:
     outcome_analysis = outcome.analyses["analysis"]
     outcome_analysis.type = reaction_pb2.Analysis.LC
     outcome_analysis.data["datum"].string_value = "recorded"
+    outcome.features["first"].string_value = "recorded"
+    outcome.features["second"].string_value = "recorded"
     outcome.products.add(is_desired_product=False)
     product = outcome.products.add(is_desired_product=True)
     for name in ("acetaldehyde", "ethanal"):

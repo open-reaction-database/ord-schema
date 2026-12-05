@@ -538,6 +538,10 @@ message ReactionSetup {
   }
   // Specify reaction environment.
   ReactionEnvironment environment = 5;
+  // Setups can accommodate any number of features: supplementary data that no
+  // other field holds. These may include reactor or instrument settings,
+  // configuration files, and photographs of the apparatus.
+  map<string, Data> features = 6;
 }
 
 message ReactionConditions {
@@ -555,6 +559,11 @@ message ReactionConditions {
   // A catch-all string field for providing more information about
   // the conditions (e.g., multiple stages)
   string details = 10;
+  // Conditions can accommodate any number of features: supplementary data that
+  // no other field holds. These may include parameters of an activation method
+  // with no dedicated message (e.g., microwave power or ultrasound frequency)
+  // and a logged pH trace.
+  map<string, Data> features = 11;
 }
 
 message TemperatureConditions {
@@ -868,6 +877,10 @@ message ReactionWorkup {
   // "details", e.g., instrument manufacturer, solvent gradient
   // (if applicable), column material and size, etc.
   optional bool is_automated = 10;
+  // Workup steps can accommodate any number of features: supplementary data
+  // that no other field holds. These may include instrument method files and
+  // fraction collection logs from automated purification.
+  map<string, Data> features = 11;
 }
 
 /**
@@ -900,6 +913,11 @@ message ReactionOutcome {
   // values/metrics. The string used for the key carries no meaning outside of
   // this cross-referencing.
   map<string, Analysis> analyses = 4;
+  // Outcomes can accommodate any number of features: supplementary data about
+  // the outcome as a whole that no other field holds, such as a mass balance
+  // across products. Data about one product belong in ProductCompound.features,
+  // and analytical data in analyses.
+  map<string, Data> features = 5;
 }
 
 message ProductCompound {
