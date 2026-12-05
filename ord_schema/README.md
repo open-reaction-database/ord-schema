@@ -42,6 +42,7 @@ flowchart TB
 | [`units.py`](units.py) | parses `"1.25 mmol"` into the united message that means it |
 | [`templating.py`](templating.py) | enumerates a Dataset from one template reaction and a spreadsheet, or repeated sub-messages (outcomes, observations, measurements) within one reaction |
 | [`resolvers.py`](resolvers.py) | turns a name or an identifier string into a structured message; calls external services |
+| [`rinchi.py`](rinchi.py) | computes RInChI, the IUPAC Reaction InChI, and its keys from an RXN block or component InChIs |
 | [`validations.py`](validations.py) | what a message must satisfy to be publishable |
 | [`updates.py`](updates.py) | automated edits applied to a `Reaction` before it is stored |
 
@@ -108,6 +109,8 @@ python -m ord_schema.scripts.convert_rxn --input=reactions.rdf --output=dataset.
 python -m ord_schema.scripts.convert_reaction_smiles --input=dataset.pb.gz \
     --output=reactions.smi
 
+python -m ord_schema.scripts.convert_rinchi --input=dataset.pb.gz --output=rinchis.tsv
+
 python -m ord_schema.scripts.convert_surf_to_ord --input=reactions.tsv
 python -m ord_schema.scripts.convert_ord_to_surf --input=dataset.pb.gz
 ```
@@ -123,7 +126,8 @@ dataset back out as UDM and reports what the file would not give back; see
 into a dataset and writes a dataset back out as CMLReact; see
 [its guide](scripts/convert_cml_guide.md). `convert_rxn.py` and
 `convert_reaction_smiles.py` import RXN files, RDfiles, and reaction SMILES as skeleton
-reactions and export a dataset's structures and roles back to them; see
+reactions and export a dataset's structures and roles back to them, and
+`convert_rinchi.py` exports each reaction's RInChI and RInChIKeys; see
 [the guide](../docs/guides/reaction_formats.rst). `convert_surf_to_ord.py` and
 `convert_ord_to_surf.py` convert SURF files in both directions; see
 [their guide](scripts/convert_surf_guide.md).
