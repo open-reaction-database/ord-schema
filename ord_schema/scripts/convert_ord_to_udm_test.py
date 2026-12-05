@@ -618,6 +618,11 @@ def test_procedure_that_reads_as_an_environment_is_reported():
         ("2024-01-15+05:00", "2024-01-15+05:00", True),
         ("2024-01-15 10:00:00", "2024-01-15", False),
         ("January 15, 2024", None, False),
+        # Dates the calendar or xs:date does not have.
+        ("2024-02-30", None, False),
+        ("2024-02-30T10:00:00", None, False),
+        ("0000-01-15", None, False),
+        ("2024-01-15+15:00", None, False),
     ],
 )
 def test_creation_date(value, written, restored):
@@ -743,6 +748,23 @@ def test_input_grouping_is_reported(keys, reported):
         ).identifiers.add(type="NAME", value=key)
     document = convert_ord_to_udm.reactions_to_udm([reaction])
     assert (convert_ord_to_udm.INPUT_GROUPING in document.dropped) is reported
+
+
+def test_write_udm_keeps_the_previous_file_when_a_write_fails(tmp_path, monkeypatch):
+    output = tmp_path / "dataset.xml"
+    output.write_text("previous", encoding="utf-8")
+    dataset = dataset_pb2.Dataset(reactions=[_doi_reaction("10.1000/xyz")])
+
+    def write_part_then_fail(self, data, encoding=None, errors=None, newline=None):
+        with self.open("w", encoding=encoding) as file:
+            file.write(data[:10])
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pathlib.Path, "write_text", write_part_then_fail)
+    with pytest.raises(OSError, match=r"^disk full$"):
+        convert_ord_to_udm.write_udm(dataset, output)
+    assert output.read_text(encoding="utf-8") == "previous"
+    assert list(tmp_path.iterdir()) == [output]
 
 
 # ---------------------------------------------------------------------------

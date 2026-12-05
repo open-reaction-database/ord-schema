@@ -45,7 +45,7 @@ from rdkit import Chem
 from rdkit.Chem import rdDepictor
 
 import ord_schema
-from ord_schema import datasets, message_helpers
+from ord_schema import atomic_io, datasets, message_helpers
 from ord_schema.logging import get_logger
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
@@ -157,12 +157,15 @@ _ENVIRONMENT_KEYWORDS = frozenset(
 # RXNSTRUCTURE formats, most preferred first, since UDM allows one per REACTION.
 _RXNSTRUCTURE_FORMATS = ("rsmiles", "rxn", "rinchi", "cdxml")
 
-# Patterns from the UDM 6.0.0 schema: Id-Ref, CAS-Id, and the leading date of
-# xs:date and xs:dateTime.
+# Patterns from the UDM 6.0.0 schema, Id-Ref and CAS-Id; the lexical form of
+# xs:date, whose time zone runs from -14:00 to +14:00; and the date that starts a
+# timestamp.
 _ID_REF = re.compile(r"[0-9A-Za-z|+/=\-]{1,40}")
 _CAS_NUMBER = re.compile(r"[0-9]{2,7}-[0-9][0-9]-[0-9]")
-_XS_DATE = re.compile(r"\d{4}-\d{2}-\d{2}(?:Z|[+-]\d{2}:\d{2})?")
-_LEADING_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})[T ]")
+_XS_DATE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:Z|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))?"
+)
+_LEADING_DATE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})[T ]")
 
 # Characters XML 1.0 cannot hold.
 _XML_ILLEGAL = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
@@ -294,7 +297,9 @@ def write_udm(
             schema requires at least one REACTION and one MOLECULE.
     """
     document = dataset_to_udm(dataset)
-    pathlib.Path(filename).write_text(document.xml, encoding="utf-8")
+    # A failed write leaves any earlier file at ``filename`` as it was.
+    with atomic_io.atomic_path(filename) as temp_path:
+        pathlib.Path(temp_path).write_text(document.xml, encoding="utf-8")
     return document.dropped
 
 
@@ -632,20 +637,25 @@ def _date_element(tag: str, time: reaction_pb2.DateTime) -> ET.Element | None:
         time: The DateTime.
 
     Returns:
-        The element, or None when the value does not start with a date.
+        The element, or None when the value does not start with a calendar date.
     """
     text = _text(time.value)
     if text is None:
         return None
-    element = ET.Element(tag)
     if _XS_DATE.fullmatch(text):
-        element.text = text
-        _clear_if_restored(time, "value", text)
-        return element
-    match = _LEADING_DATE.match(text)
-    if match is None:
+        written = text
+    else:
+        match = _LEADING_DATE.match(text)
+        if match is None:
+            return None
+        written = match.group(1)
+    try:
+        datetime.date.fromisoformat(written[:10])
+    except ValueError:
         return None
-    element.text = match.group(1)
+    element = ET.Element(tag)
+    element.text = written
+    _clear_if_restored(time, "value", written)
     return element
 
 
