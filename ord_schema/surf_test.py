@@ -1149,6 +1149,19 @@ def test_write_surf_reads_back(tmp_path):
     assert surf.read_surf(path) == dataset
 
 
+def test_write_surf_keeps_the_previous_file_when_a_write_fails(
+    tmp_path, fail_writes_partway
+):
+    dataset = _read(_surf(TEMPLATE_ROW))
+    path = tmp_path / "out.tsv"
+    path.write_text("previous", encoding="utf-8")
+    fail_writes_partway()
+    with pytest.raises(OSError, match=r"^disk full$"):
+        surf.write_surf(dataset, path)
+    assert path.read_text(encoding="utf-8") == "previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+
 def _export(reaction: reaction_pb2.Reaction) -> surf.SurfTable:
     """Exports one reaction."""
     return surf.dataset_to_surf(dataset_pb2.Dataset(reactions=[reaction]))

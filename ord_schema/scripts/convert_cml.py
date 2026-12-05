@@ -49,7 +49,7 @@ import numpy as np
 from rdkit import Chem, rdBase
 
 import ord_schema
-from ord_schema import datasets, message_helpers, units, validations
+from ord_schema import atomic_io, datasets, message_helpers, units, validations
 from ord_schema.logging import get_logger
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
@@ -1984,7 +1984,9 @@ def _import(args: argparse.Namespace) -> None:
 def _export(args: argparse.Namespace) -> None:
     """Runs the export subcommand."""
     dataset = datasets.load_dataset(args.input, as_dataset=True)
-    pathlib.Path(args.output).write_text(dataset_to_cml(dataset), encoding="utf-8")
+    document = dataset_to_cml(dataset)
+    with atomic_io.atomic_path(args.output) as temp_path:
+        pathlib.Path(temp_path).write_text(document, encoding="utf-8")
     logger.info("Wrote %d reaction(s) to %s", len(dataset.reactions), args.output)
 
 
