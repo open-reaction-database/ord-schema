@@ -4,6 +4,8 @@ Conversion logic for `convert_udm_to_ord.py`.
 Source format: UDM (Unified Data Model) v6.0.0 XML.
 Target format: ORD `Dataset` protobuf (`.pbtxt` / `.pb`).
 
+The reverse mapping, used by `convert_ord_to_udm.py`, is in [`convert_ord_to_udm_guide.md`](convert_ord_to_udm_guide.md#mapping).
+
 ---
 
 ## Structural mapping

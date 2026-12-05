@@ -345,6 +345,52 @@ class TestIsRepeated:
         assert message_helpers.is_repeated(field) is expected
 
 
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        (test_pb2.Scalar(), []),
+        (test_pb2.Scalar(int32_value=0), []),
+        (test_pb2.Scalar(float_value=0), ["float_value"]),
+        (
+            test_pb2.Scalar(int32_value=1, string_value="a"),
+            ["int32_value", "string_value"],
+        ),
+        (test_pb2.RepeatedScalar(values=[1, 2]), ["values", "values"]),
+        (test_pb2.Nested(child=test_pb2.Nested.Child()), []),
+        (test_pb2.Nested(child=test_pb2.Nested.Child(value=1)), ["child.value"]),
+        (
+            test_pb2.RepeatedNested(
+                children=[
+                    test_pb2.RepeatedNested.Child(value=1),
+                    test_pb2.RepeatedNested.Child(),
+                    test_pb2.RepeatedNested.Child(value=2),
+                ]
+            ),
+            ["children.value", "children.value"],
+        ),
+        (test_pb2.Map(values={"a": 1, "b": 2}), ["values", "values"]),
+        (
+            test_pb2.MapNested(
+                children={
+                    "a": test_pb2.MapNested.Child(value=1),
+                    "b": test_pb2.MapNested.Child(),
+                }
+            ),
+            ["children.value"],
+        ),
+    ],
+)
+def test_set_field_paths(message, expected):
+    assert sorted(message_helpers.set_field_paths(message)) == expected
+
+
+def test_set_field_paths_prefix():
+    message = test_pb2.Nested(child=test_pb2.Nested.Child(value=1))
+    assert list(message_helpers.set_field_paths(message, "outer.")) == [
+        "outer.child.value"
+    ]
+
+
 class TestFindSubmessages:
     def test_scalar(self):
         message = test_pb2.Scalar(int32_value=5, float_value=6.7)

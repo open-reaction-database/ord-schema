@@ -4,6 +4,8 @@
 
 Each UDM `<VARIATION>` element becomes one ORD `Reaction`.
 
+To write an ORD `Dataset` back out as UDM, see [`convert_ord_to_udm_guide.md`](convert_ord_to_udm_guide.md).
+
 ---
 
 ## Requirements
