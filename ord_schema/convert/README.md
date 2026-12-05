@@ -2,7 +2,9 @@
 
 Converters between ORD datasets and other reaction data formats. Import turns a file
 in another format into a `Dataset`; export writes a `Dataset` out in that format, keeping
-what the format can hold.
+what the format can hold. The UDM and SURF exporters list every field the file would not
+give back on import. RXN, RDfile, and SMILES carry only structures and roles, so their
+imports are skeleton reactions to fill in.
 
 | format | direction | script | guide |
 | --- | --- | --- | --- |
@@ -14,8 +16,7 @@ what the format can hold.
 | RInChI and RInChIKeys | export | `convert_rinchi` | [reaction formats](../../docs/guides/reaction_formats.rst) |
 | CML from the NRD (USPTO) | import | `parse_uspto` | none; a one-off for the USPTO datasets, not part of the normal path |
 
-The scripts live in [`scripts/`](scripts/). Two formats also have a library module you can
-call directly:
+The scripts live in [`scripts/`](scripts/). SURF and RInChI also have library modules:
 
 | module | what it is for |
 | --- | --- |
