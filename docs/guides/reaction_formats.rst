@@ -1,6 +1,6 @@
-#####################################
-Reaction SMILES and RXN Files
-#####################################
+######################################
+Reaction SMILES, RXN Files, and RInChI
+######################################
 
 Two converters move reactions between ORD datasets and the common structure-only
 reaction formats:
@@ -9,6 +9,9 @@ reaction formats:
   SMILES or CXSMILES, one reaction per line.
 * ``ord_schema.scripts.convert_rxn`` reads and writes MDL RXN files (one reaction, V2000
   or V3000) and RDfiles (any number of reactions, with data fields).
+
+A third, ``ord_schema.scripts.convert_rinchi``, exports the RInChI and RInChIKeys of
+each reaction; see `RInChI`_.
 
 Both take ``--input`` and ``--output``. When ``--input`` is an ORD dataset (``.pb``,
 ``.pbtxt``, or ``.json``, optionally gzipped, or ``.parquet``) the reactions are
@@ -114,3 +117,39 @@ Only structures and reaction roles are written. Lost on export:
 
 A reaction with neither a readable reactant nor a readable product is skipped with a
 warning.
+
+******
+RInChI
+******
+
+`RInChI <https://www.inchi-trust.org/downloads/>`__, the IUPAC Reaction InChI, is an
+identifier built from the standard InChIs of a reaction's components. It is export-only:
+a hash cannot be read back into a reaction.
+
+.. code-block:: bash
+
+   python -m ord_schema.scripts.convert_rinchi \
+       --input dataset.pb.gz --output rinchis.tsv
+
+The output is a tab-separated table with a header row and one row per reaction:
+
+=====================  ==============================================================
+Column                 Contents
+=====================  ==============================================================
+``reaction_id``        the reaction's ``reaction_id``, or empty
+``rinchi``             the RInChI, starting ``RInChI=1.00.1S/``
+``long_rinchikey``     the Long-RInChIKey, which lists each component's InChIKey
+``short_rinchikey``    the fixed-length Short-RInChIKey
+``web_rinchikey``      the Web-RInChIKey, which ignores roles and reaction direction
+=====================  ==============================================================
+
+Each reaction's RInChI is computed from the RXN block ``convert_rxn`` exports for it, so
+it holds the same structures and roles, and loses what that export loses (see
+`Exporting`_). RInChI also does not tell reagents, solvents, and catalysts apart: all
+are agents. Every reaction is written as a forward reaction (``/d+``), since ORD does
+not record an equilibrium. RAuxInfo, which records drawing coordinates, is not written.
+
+The computation follows the RInChI 1.00 technical manual on the InChI library bundled
+with RDKit, and needs no other software; ``ord_schema.rinchi`` also computes the RInChI
+of any V2000 RXN block or list of InChIs. Its tests check the manual's worked examples
+and reference outputs from the RInChI library's own test suite.
