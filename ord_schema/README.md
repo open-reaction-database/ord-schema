@@ -40,6 +40,7 @@ flowchart TB
 | [`message_helpers.py`](message_helpers.py) | the general-purpose toolkit: building messages, single-message I/O, and the canonical SMILES a compound resolves to |
 | [`macros/`](macros/) | shorthand for the shapes people write repeatedly — solutions, workup steps |
 | [`units.py`](units.py) | parses `"1.25 mmol"` into the united message that means it |
+| [`analytical.py`](analytical.py) | reads characterization text such as an NMR peak list into structured messages, reporting what it could not read |
 | [`templating.py`](templating.py) | enumerates a Dataset from one template reaction and a spreadsheet, or repeated sub-messages (outcomes, observations, measurements) within one reaction |
 | [`resolvers.py`](resolvers.py) | turns a name or an identifier string into a structured message; calls external services |
 | [`validations.py`](validations.py) | what a message must satisfy to be publishable |

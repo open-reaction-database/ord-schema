@@ -57,6 +57,24 @@ inputs: MAP<VARCHAR, STRUCT>
       instrument_last_calibrated: STRUCT
         timestamp: DATE
         utc_offset_minutes: SMALLINT
+      nmr_spectrum: STRUCT
+        nucleus: VARCHAR
+        decoupled_nuclei: LIST<VARCHAR>
+        frequency_megahertz: FLOAT
+        solvent: VARCHAR
+        temperature_kelvin: DOUBLE
+        temperature_precision_kelvin: DOUBLE
+        peaks: LIST<STRUCT>
+          chemical_shift: FLOAT
+          chemical_shift_minimum: FLOAT
+          chemical_shift_maximum: FLOAT
+          multiplicity: VARCHAR
+          couplings: LIST<STRUCT>
+            constant_hertz: FLOAT
+            label: VARCHAR
+          integration: FLOAT
+          assignment: VARCHAR
+        text: VARCHAR
     texture: STRUCT
       type: VARCHAR  (UNSPECIFIED | CUSTOM | POWDER | CRYSTAL | OIL | AMORPHOUS_SOLID | FOAM | WAX | SEMI_SOLID | SOLID | LIQUID | GAS)
       details: VARCHAR
@@ -287,6 +305,24 @@ workups: LIST<STRUCT>
         instrument_last_calibrated: STRUCT
           timestamp: DATE
           utc_offset_minutes: SMALLINT
+        nmr_spectrum: STRUCT
+          nucleus: VARCHAR
+          decoupled_nuclei: LIST<VARCHAR>
+          frequency_megahertz: FLOAT
+          solvent: VARCHAR
+          temperature_kelvin: DOUBLE
+          temperature_precision_kelvin: DOUBLE
+          peaks: LIST<STRUCT>
+            chemical_shift: FLOAT
+            chemical_shift_minimum: FLOAT
+            chemical_shift_maximum: FLOAT
+            multiplicity: VARCHAR
+            couplings: LIST<STRUCT>
+              constant_hertz: FLOAT
+              label: VARCHAR
+            integration: FLOAT
+            assignment: VARCHAR
+          text: VARCHAR
       texture: STRUCT
         type: VARCHAR  (UNSPECIFIED | CUSTOM | POWDER | CRYSTAL | OIL | AMORPHOUS_SOLID | FOAM | WAX | SEMI_SOLID | SOLID | LIQUID | GAS)
         details: VARCHAR
@@ -432,6 +468,24 @@ outcomes: LIST<STRUCT>
           instrument_last_calibrated: STRUCT
             timestamp: DATE
             utc_offset_minutes: SMALLINT
+          nmr_spectrum: STRUCT
+            nucleus: VARCHAR
+            decoupled_nuclei: LIST<VARCHAR>
+            frequency_megahertz: FLOAT
+            solvent: VARCHAR
+            temperature_kelvin: DOUBLE
+            temperature_precision_kelvin: DOUBLE
+            peaks: LIST<STRUCT>
+              chemical_shift: FLOAT
+              chemical_shift_minimum: FLOAT
+              chemical_shift_maximum: FLOAT
+              multiplicity: VARCHAR
+              couplings: LIST<STRUCT>
+                constant_hertz: FLOAT
+                label: VARCHAR
+              integration: FLOAT
+              assignment: VARCHAR
+            text: VARCHAR
         texture: STRUCT
           type: VARCHAR  (UNSPECIFIED | CUSTOM | POWDER | CRYSTAL | OIL | AMORPHOUS_SOLID | FOAM | WAX | SEMI_SOLID | SOLID | LIQUID | GAS)
           details: VARCHAR
@@ -496,6 +550,24 @@ outcomes: LIST<STRUCT>
     instrument_last_calibrated: STRUCT
       timestamp: DATE
       utc_offset_minutes: SMALLINT
+    nmr_spectrum: STRUCT
+      nucleus: VARCHAR
+      decoupled_nuclei: LIST<VARCHAR>
+      frequency_megahertz: FLOAT
+      solvent: VARCHAR
+      temperature_kelvin: DOUBLE
+      temperature_precision_kelvin: DOUBLE
+      peaks: LIST<STRUCT>
+        chemical_shift: FLOAT
+        chemical_shift_minimum: FLOAT
+        chemical_shift_maximum: FLOAT
+        multiplicity: VARCHAR
+        couplings: LIST<STRUCT>
+          constant_hertz: FLOAT
+          label: VARCHAR
+        integration: FLOAT
+        assignment: VARCHAR
+      text: VARCHAR
 provenance: STRUCT
   experimenter: STRUCT
     username: VARCHAR

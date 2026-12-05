@@ -166,6 +166,23 @@ def projected(tmp_path_factory) -> pathlib.Path:
     return output
 
 
+def _fill_nmr_analysis(analysis) -> None:
+    """Makes ``analysis`` an NMR analysis with several peaks and couplings.
+
+    Args:
+        analysis: The analysis to fill.
+    """
+    analysis.type = reaction_pb2.Analysis.NMR_1H
+    analysis.data["datum"].string_value = "recorded"
+    spectrum = analysis.nmr_spectrum
+    spectrum.nucleus = "1H"
+    spectrum.peaks.add(
+        chemical_shift=7.26,
+        couplings=[{"constant_hertz": 8.4}, {"constant_hertz": 2.1}],
+    )
+    spectrum.peaks.add(chemical_shift=3.85)
+
+
 def _fill_compound(compound) -> None:
     """Populates every repeated level a compound carries, several elements per list.
 
@@ -180,8 +197,7 @@ def _fill_compound(compound) -> None:
     compound.features["second"].string_value = "recorded"
     for key in ("first", "second", "third"):
         analysis = compound.analyses[key]
-        analysis.type = reaction_pb2.Analysis.LC
-        analysis.data["datum"].string_value = "recorded"
+        _fill_nmr_analysis(analysis)
         analysis.data["another"].string_value = "recorded"
 
 
@@ -234,9 +250,7 @@ def _second_reaction() -> reaction_pb2.Reaction:
         type=reaction_pb2.TemperatureConditions.TemperatureMeasurement.THERMOCOUPLE_EXTERNAL
     )
     outcome = reaction.outcomes.add()
-    outcome_analysis = outcome.analyses["other"]
-    outcome_analysis.type = reaction_pb2.Analysis.GC
-    outcome_analysis.data["datum"].string_value = "recorded"
+    _fill_nmr_analysis(outcome.analyses["other"])
     product = outcome.products.add(is_desired_product=True)
     product.identifiers.add(type=reaction_pb2.CompoundIdentifier.NAME, value="ethanol")
     product.features["only"].string_value = "recorded"
@@ -294,9 +308,7 @@ def populated(tmp_path_factory) -> pathlib.Path:
     )
     reaction.outcomes.add()
     outcome = reaction.outcomes.add()
-    outcome_analysis = outcome.analyses["analysis"]
-    outcome_analysis.type = reaction_pb2.Analysis.LC
-    outcome_analysis.data["datum"].string_value = "recorded"
+    _fill_nmr_analysis(outcome.analyses["analysis"])
     outcome.products.add(is_desired_product=False)
     product = outcome.products.add(is_desired_product=True)
     for name in ("acetaldehyde", "ethanal"):
