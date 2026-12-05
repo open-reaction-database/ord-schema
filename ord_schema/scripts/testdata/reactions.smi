@@ -1,0 +1,5 @@
+# Reaction SMILES fixtures: mapped, CXSMILES with fragment groups and stereo groups, plain.
+[CH3:1][C:2](=[O:3])[OH:4].[OH:5][CH2:6][CH3:7]>OS(=O)(=O)O>[CH3:1][C:2](=[O:3])[O:5][CH2:6][CH3:7].[OH2:4]	Fischer esterification
+
+CC(=O)Cl.C[C@H](N)c1ccccc1>[K+].[K+].[O-]C([O-])=O>CC(=O)N[C@@H](C)c1ccccc1.[K+].[Cl-] |&1:5,f:2.3.4,6.7|	salt-groups
+OC(=O)c1ccccc1.NCc1ccccc1>CCN(CC)CC>O=C(NCc1ccccc1)c1ccccc1

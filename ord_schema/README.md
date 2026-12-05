@@ -102,6 +102,11 @@ python -m ord_schema.scripts.convert_udm_to_ord --input=export.xml
 python -m ord_schema.scripts.convert_cml import --input=reactions.cml --output=dataset.pbtxt
 python -m ord_schema.scripts.convert_cml export --input=dataset.pbtxt --output=reactions.cml
 
+python -m ord_schema.scripts.convert_rxn --input=reactions.rdf --output=dataset.pbtxt
+
+python -m ord_schema.scripts.convert_reaction_smiles --input=dataset.pb.gz \
+    --output=reactions.smi
+
 python -m ord_schema.scripts.convert_surf_to_ord --input=reactions.tsv
 python -m ord_schema.scripts.convert_ord_to_surf --input=dataset.pb.gz
 ```
@@ -113,7 +118,10 @@ Every option shown is required; each script takes optional ones too, so ask it f
 `convert_udm_to_ord.py` converts a Pistoia Alliance UDM export to a dataset; see
 [its guide](scripts/convert_udm_to_ord_guide.md). `convert_cml.py` reads CMLReact
 into a dataset and writes a dataset back out as CMLReact; see
-[its guide](scripts/convert_cml_guide.md). `convert_surf_to_ord.py` and
+[its guide](scripts/convert_cml_guide.md). `convert_rxn.py` and
+`convert_reaction_smiles.py` import RXN files, RDfiles, and reaction SMILES as skeleton
+reactions and export a dataset's structures and roles back to them; see
+[the guide](../docs/guides/reaction_formats.rst). `convert_surf_to_ord.py` and
 `convert_ord_to_surf.py` convert SURF files in both directions; see
 [their guide](scripts/convert_surf_guide.md).
 
