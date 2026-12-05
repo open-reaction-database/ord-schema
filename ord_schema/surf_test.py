@@ -853,6 +853,19 @@ def _ord_reaction() -> reaction_pb2.Reaction:
     return reaction
 
 
+def test_dataset_fields_are_reported(caplog):
+    dataset = dataset_pb2.Dataset(
+        name="Borylation", description="Screen", reactions=[_ord_reaction()]
+    )
+    with caplog.at_level(logging.WARNING):
+        surf.dataset_to_surf(dataset)
+    assert "Dataset fields, which were dropped: name, description" in caplog.text
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        surf.dataset_to_surf(dataset_pb2.Dataset(reactions=[_ord_reaction()]))
+    assert "Dataset fields" not in caplog.text
+
+
 def test_export_of_fields_outside_surf():
     table = surf.dataset_to_surf(dataset_pb2.Dataset(reactions=[_ord_reaction()]))
     (row,) = table.rows

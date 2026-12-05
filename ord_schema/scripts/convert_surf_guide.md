@@ -149,6 +149,8 @@ The SURF file does not read back as these fields, which were dropped:
 
 `dataset_to_surf` returns the same counts as `SurfTable.dropped`. Repeated fields and map entries are named without an index or key. A value that is written keeps its `precision` in the report, since SURF has no column for precision.
 
+The dataset's own fields, such as its name and description, have no place in SURF either. A separate warning names the ones that were set; import takes `--name` and `--description` to give them back.
+
 ### Round trips
 
 A SURF file read and written again comes back as written, except where import normalizes a cell:

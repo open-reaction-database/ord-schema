@@ -520,8 +520,14 @@ def _map_provenance(
 def _source_reading(source_id: str, source_type: str) -> tuple[str, str]:
     """Returns the provenance field a source_id cell is read into, and its value.
 
-    The field is ``doi``, ``publication_url``, or ``patent``, or ``source_id`` for
-    the reaction_metadata entry of that name.
+    Args:
+        source_id: Text of the source_id cell.
+        source_type: Text of the source_type cell, which marks a patent.
+
+    Returns:
+        The field, ``doi``, ``publication_url``, or ``patent``, or ``source_id`` for
+        the reaction_metadata entry of that name; and the value it holds, which for
+        a DOI is the bare DOI.
     """
     doi = _doi(source_id)
     if doi:
@@ -553,8 +559,12 @@ def _set_metadata(reaction: reaction_pb2.Reaction, column: str, value: str) -> N
 def _provenance_person(text: str) -> reaction_pb2.Person | None:
     """Splits a provenance cell written as "name email ORCID organization".
 
-    The email address is what separates the name before it from the organization
-    after it, so a cell without one returns None.
+    Args:
+        text: Text of the provenance cell.
+
+    Returns:
+        The person, or None when the cell has no email address, which is what
+        separates the name before it from the organization after it.
     """
     email = _EMAIL.search(text)
     if email is None:
@@ -842,6 +852,14 @@ def _equivalents_amount(
 ) -> bool:
     """Sets moles as equivalents times scale_mol, or an unmeasured placeholder.
 
+    Args:
+        component: Component to set the amount of.
+        text: Text of the component's eq cell, or None when it has none.
+        scale: scale_mol, or None when the row has none.
+        column: Name of the eq column, for warnings.
+        findings: Collects warnings.
+        label: Names the row in warnings.
+
     Returns:
         Whether moles were set.
     """
@@ -881,6 +899,16 @@ def _solvent_amount(
 
     The reaction volume is scale_mol divided by concentration_mol_l. A lone solvent
     without a fraction takes all of it.
+
+    Args:
+        component: Solvent to set the amount of.
+        text: Text of the solvent's fraction cell, or None when it has none.
+        scale: scale_mol, or None when the row has none.
+        concentration: concentration_mol_l, or None when the row has none.
+        solvents: Number of solvents in the row.
+        column: Name of the fraction column, for warnings.
+        findings: Collects warnings.
+        label: Names the row in warnings.
 
     Returns:
         Whether a volume was set.
@@ -1013,6 +1041,12 @@ def _yield_analysis(text: str) -> tuple[int, bool]:
     """Returns the analysis type a yieldtype cell names, and whether it is isolated.
 
     Export relies on this to tell which cell text reads back as a given analysis.
+
+    Args:
+        text: Text of a yieldtype cell other than "unknown" or "unspecified".
+
+    Returns:
+        The AnalysisType value, and whether the cell names an isolated yield.
     """
     normalized = _keyword(text).upper()
     if normalized.lower() in _YIELD_ANALYSES:
@@ -1035,7 +1069,12 @@ def _identity_analysis_type(field: str, text: str) -> int:
 def _nmr_type(text: str) -> int:
     """Returns the NMR analysis type for the nucleus ``text`` starts with.
 
-    Text that names no nucleus is NMR_OTHER, whose details carry the text.
+    Args:
+        text: Cell text such as "1H NMR (400 MHz, CDCl3)".
+
+    Returns:
+        NMR_1H or NMR_13C for those nuclei, and otherwise NMR_OTHER, whose details
+        carry the text.
     """
     match = _NMR_NUCLEUS.match(text)
     nucleus = f"{match.group(1)}{match.group(2)}" if match else ""
@@ -1122,7 +1161,8 @@ def dataset_to_surf(dataset: dataset_pb2.Dataset) -> SurfTable:
     Equivalents are moles divided by the reaction's scale: the moles of the one
     component marked ``is_limiting``, or else of the reactant with the fewest moles.
     Solvent fractions are each solvent's share of the total solvent volume, and
-    ``concentration_mol_l`` is the scale divided by that volume.
+    ``concentration_mol_l`` is the scale divided by that volume. SURF has no place
+    for the dataset's own fields, such as its name, so a warning names those set.
 
     Args:
         dataset: Dataset to convert.
@@ -1130,6 +1170,14 @@ def dataset_to_surf(dataset: dataset_pb2.Dataset) -> SurfTable:
     Returns:
         The table, with the fields it could not hold counted in ``dropped``.
     """
+    dataset_fields = [
+        field.name for field, _ in dataset.ListFields() if field.name != "reactions"
+    ]
+    if dataset_fields:
+        logger.warning(
+            "SURF has no place for these Dataset fields, which were dropped: %s",
+            ", ".join(dataset_fields),
+        )
     rows = []
     dropped: collections.Counter[str] = collections.Counter()
     findings = _Findings()
@@ -1148,8 +1196,15 @@ def _reaction_to_row(
 ) -> dict[str, str]:
     """Builds a SURF row, clearing from ``reaction`` every field the row reads back as.
 
-    A field stays in ``reaction``, for the dropped report, when its cell would read
-    back as something else or not at all.
+    Args:
+        reaction: Copy of the reaction to write. A field stays in it, for the dropped
+            report, when SURF has no cell for it or its cell would read back as
+            something else or not at all.
+        findings: Collects warnings.
+        label: Names the reaction in warnings.
+
+    Returns:
+        The row, from column name to cell text.
     """
     row: dict[str, str] = {}
     _export_identifiers(reaction, row, findings, label)
@@ -1175,8 +1230,12 @@ def _reaction_to_row(
 def _text_cell(text: str) -> str | None:
     """Returns ``text`` as a cell that reads back as it, or None when none does.
 
-    Import strips each cell and reads the strings in ``_MISSING`` as empty, so such
-    text has no cell. Surrounding whitespace is not kept.
+    Args:
+        text: Text to write.
+
+    Returns:
+        The text without surrounding whitespace, or None when it is empty or one of
+        the strings in ``_MISSING``, which import reads as an empty cell.
     """
     stripped = text.strip()
     if not stripped or stripped in _MISSING:
@@ -1190,6 +1249,10 @@ def _number_cell(value: float | None, *, minimum: float | None = None) -> str | 
     Args:
         value: Number to write, or None.
         minimum: Smallest value the column's reader accepts, if it has one.
+
+    Returns:
+        The formatted number, or None for None, a non-finite value, or a value
+        below ``minimum``.
     """
     if value is None or not math.isfinite(value):
         return None
@@ -1319,6 +1382,10 @@ def _export_record_creator(
 
     Import reads a cell with an email address as a person, and any other cell as
     ``record_created.details``.
+
+    Args:
+        record: The reaction's record_created event.
+        row: Row to write into.
     """
     person = record.person
     parts = [
@@ -1414,6 +1481,10 @@ def _export_inputs(reaction: reaction_pb2.Reaction, row: dict[str, str]) -> None
     """Writes each input component with its equivalents or solvent fraction.
 
     A component with no identifier SURF can hold is skipped, as import drops it.
+
+    Args:
+        reaction: Reaction whose inputs to write; the fields written are cleared.
+        row: Row to write into.
     """
     counts: collections.Counter[str] = collections.Counter()
     components = []
@@ -1507,6 +1578,11 @@ def _export_compound(
     Each identifier written has the fields import restores cleared. A structure held
     only as a MolBlock or CXSMILES is written as the SMILES it reads as, and the
     identifier itself stays in the dropped report.
+
+    Args:
+        compound: Input component or product to write.
+        column: Column prefix, such as ``reagent_2``.
+        row: Row to write into.
 
     Returns:
         Whether any cell was written; import drops a component without one.
@@ -1721,7 +1797,12 @@ def _columns(rows: list[dict[str, str]]) -> list[str]:
 def _component_sort_key(column: str) -> tuple[bool, str, int, str]:
     """Orders component columns as the reference export does, with numeric indices.
 
-    Inputs come before products; within each, columns sort by prefix, index, and field.
+    Args:
+        column: A component column, such as ``solvent_2_fraction``.
+
+    Returns:
+        A key that puts inputs before products and sorts each by prefix, index, and
+        field.
     """
     match = _COMPONENT_COLUMN.fullmatch(column)
     assert match is not None  # Callers pass only component columns.
@@ -1732,7 +1813,13 @@ def _component_sort_key(column: str) -> tuple[bool, str, int, str]:
 def _field_paths(message: protobuf_message.Message, prefix: str = "") -> Iterator[str]:
     """Yields the path of every set scalar field in ``message``.
 
-    Repeated elements and map entries appear under the field's own name.
+    Args:
+        message: Message to walk.
+        prefix: Path of ``message`` itself, ending in a dot, or empty at the root.
+
+    Yields:
+        Dotted field paths. Repeated elements and map entries appear under the
+        field's own name, once per element.
     """
     for field, value in message.ListFields():
         path = f"{prefix}{field.name}"
