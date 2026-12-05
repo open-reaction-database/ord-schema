@@ -50,7 +50,7 @@ _NO_STRUCTURE_MAJOR = "/"
 _PSEUDO_ATOMS = frozenset({"A", "R", "X", "*"})
 
 _DIRECTION_LETTERS = {"+": "F", "-": "B", "=": "E"}
-# The key slots RInChI 1.00 reserves for reaction conditions hold the hash of nothing.
+# The key slots RInChI 1.00 reserves for reaction conditions hold the empty hash.
 _RESERVED = "UHFF"
 
 _LETTERS = string.ascii_uppercase
@@ -110,7 +110,8 @@ class _Component:
             The component.
 
         Raises:
-            ValueError: If ``value`` is not a standard InChI.
+            ValueError: If ``value`` is not a standard InChI or its ``/p`` layer is
+                unreadable.
         """
         if (
             not value.startswith(STANDARD_INCHI_PREFIX)
@@ -146,7 +147,7 @@ class _Component:
         )
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
 class _Group:
     """One RInChI group: reactants, products, or agents."""
 
@@ -217,7 +218,7 @@ def _count_letter(count: int) -> str:
 
 
 def _minor_hash(minors: Sequence[str], length: int) -> str:
-    """Hashes minor layers joined by !, or nothing when every one is empty."""
+    """Hashes minor layers joined by !, or the empty string when every one is empty."""
     return inchi_hash("!".join(minors) if any(minors) else "", length)
 
 
@@ -249,8 +250,8 @@ def rinchi_from_inchis(
         The RInChI and its keys.
 
     Raises:
-        ValueError: If a value is not a standard InChI, or a group has more than 25
-            no-structures, which the Short-RInChIKey cannot count.
+        ValueError: If a value is not a standard InChI or has no InChIKey, or a group
+            has more than 25 no-structures, which the Short-RInChIKey cannot count.
     """
     groups = [
         _Group.from_inchis(reactants),

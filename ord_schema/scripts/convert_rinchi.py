@@ -14,12 +14,13 @@
 
 r"""Exports the RInChI and RInChIKeys of each reaction in an ORD Dataset.
 
-RInChI is export-only: it is a hashed identifier, not a format a reaction can be read
-back from. Each reaction's RInChI is computed from the RXN block that
-:mod:`convert_rxn` exports for it, so it covers the same structures and roles:
-reactants, products, and reagents, solvents, and catalysts together as agents, with an
-agent salt written as one agent per fragment. Components without a readable structure
-are left out, and every reaction is written as a forward reaction (``/d+``).
+RInChI is an identifier, not a format for exchanging reactions, and its keys are
+hashes, so this converter only exports. Each reaction's RInChI is computed from the RXN
+block that :mod:`convert_rxn` exports for it, so it covers the same structures and
+roles: reactants, products, and reagents, solvents, and catalysts together as agents,
+with an agent salt written as one agent per fragment. Components without a readable
+structure are left out, and every reaction is written as a forward reaction, never an
+equilibrium.
 
 The output is a tab-separated table with a header row, then one row per reaction:
 ``reaction_id``, ``rinchi``, ``long_rinchikey``, ``short_rinchikey``, and

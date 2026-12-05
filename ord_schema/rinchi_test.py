@@ -31,6 +31,7 @@ WATER = "InChI=1S/H2O/h1H2"
 SULFURIC_ACID = "InChI=1S/H2O4S/c1-5(2,3)4/h(H2,1,2,3,4)"
 OXIRANE = "InChI=1S/C6H12O/c1-4-6(3)5(2)7-6/h5H,4H2,1-3H3/t5-,6-/m0/s1"
 HYDROXIDE = "InChI=1S/H2O/h1H2/p-1"
+HYDRONIUM = "InChI=1S/H2O/h1H2/p+1"
 DIOL = "InChI=1S/C6H14O2/c1-4-6(3,8)5(2)7/h5,7-8H,4H2,1-3H3/t5-,6+/m1/s1"
 STYRENE = "InChI=1S/C8H8/c1-2-8-6-4-3-5-7-8/h2-7H,1H2"
 
@@ -45,7 +46,7 @@ ESTERIFICATION = rinchi.RInChI(
     web_key="Web-RInChIKey=SMUHAWIQPXIVCEVKG-NUHFFFADPSCTJSA",
 )
 
-# A reactant with an InChI and one drawn as an R atom; a product drawn as an X atom.
+# A molfile holding one unbonded atom; format it with the atom symbol.
 PSEUDO_ATOM_MOLBLOCK = """
   test
 
@@ -208,12 +209,24 @@ def test_rinchi_from_inchis_empty():
         (["InChI=1/CH4/h1H4"], r"not a standard InChI: 'InChI=1/CH4/h1H4'"),
         (["CH4"], r"not a standard InChI: 'CH4'"),
         (["InChI=1S/"], r"not a standard InChI: 'InChI=1S/'"),
+        (["InChI=1S/H2O/h1H2/px"], r"unreadable /p layer in 'InChI=1S/H2O/h1H2/px'"),
+        (["InChI=1S/ /h"], r"no InChIKey for 'InChI=1S/ /h'"),
         ([None] * 26, r"too many no-structures in one group: 26"),
     ],
 )
 def test_rinchi_from_inchis_rejects(inchis, match):
     with pytest.raises(ValueError, match=match):
         rinchi.rinchi_from_inchis(inchis, [])
+
+
+@pytest.mark.parametrize(
+    ("ion", "count", "letter"),
+    [(HYDRONIUM, 12, "Z"), (HYDRONIUM, 13, "A"), (HYDROXIDE, 14, "A")],
+)
+def test_rinchi_from_inchis_proton_letter_limit(ion, count, letter):
+    # InChIKey writes net protons past 12 either way as A.
+    result = rinchi.rinchi_from_inchis([ion] * count, [])
+    assert f"-NUHFF-{letter}UHFF-NUHFF-" in result.short_key
 
 
 @pytest.mark.parametrize(
@@ -260,7 +273,7 @@ def test_rinchi_from_rxn_block_agents():
 @pytest.mark.parametrize(
     ("reactant", "product", "no_structures"),
     [
-        # Manual, appendix: no-structures and lone R, X, A, and * atoms read alike.
+        # Manual: lone R, X, A, and * atoms are no-structures, like an empty molfile.
         (
             PSEUDO_ATOM_MOLBLOCK.format(symbol="R"),
             PSEUDO_ATOM_MOLBLOCK.format(symbol="X"),

@@ -123,8 +123,9 @@ RInChI
 ******
 
 `RInChI <https://www.inchi-trust.org/downloads/>`__, the IUPAC Reaction InChI, is an
-identifier built from the standard InChIs of a reaction's components. It is export-only:
-a hash cannot be read back into a reaction.
+identifier built from the standard InChIs of a reaction's components. It is an
+identifier rather than an exchange format, and its keys are hashes, so this converter
+only exports.
 
 .. code-block:: bash
 
@@ -146,10 +147,11 @@ Column                 Contents
 Each reaction's RInChI is computed from the RXN block ``convert_rxn`` exports for it, so
 it holds the same structures and roles, and loses what that export loses (see
 `Exporting`_). RInChI also does not tell reagents, solvents, and catalysts apart: all
-are agents. Every reaction is written as a forward reaction (``/d+``), since ORD does
-not record an equilibrium. RAuxInfo, which records drawing coordinates, is not written.
+are agents. ORD does not record whether a reaction is an equilibrium, so every reaction
+is written as a forward one: ``/d+``, or ``/d-`` when RInChI lists the products first.
+RAuxInfo, which records drawing coordinates, is not written.
 
-The computation follows the RInChI 1.00 technical manual on the InChI library bundled
-with RDKit, and needs no other software; ``ord_schema.rinchi`` also computes the RInChI
-of any V2000 RXN block or list of InChIs. Its tests check the manual's worked examples
-and reference outputs from the RInChI library's own test suite.
+The computation follows the RInChI 1.00 technical manual and uses the InChI library
+bundled with RDKit, so it needs no other software. ``ord_schema.rinchi`` also computes
+the RInChI of any V2000 RXN block or list of InChIs. Its tests check the manual's
+worked examples and reference outputs from the RInChI library's own test suite.
