@@ -169,7 +169,7 @@ class DatasetWriter:
             raise
 
     def _abort(self) -> None:
-        """Closes the writer and removes the temp file, leaving no destination."""
+        """Closes the writer and removes the temp file; the destination is untouched."""
         # try/finally so the unlink still runs if writer.close raises a
         # BaseException (e.g., KeyboardInterrupt mid-close). The original
         # error is preserved through Python's exception chaining.
