@@ -37,12 +37,12 @@ notes, and components without a readable structure are lost.
 
 Example usage::
 
-    python -m ord_schema.scripts.convert_reaction_smiles \
+    python -m ord_schema.convert.scripts.convert_reaction_smiles \
         --input reactions.smi --output dataset.pbtxt \
         --name "Amide couplings" --description "Imported from reactions.smi" \
         --email me@example.com --created-date 2026-12-04
 
-    python -m ord_schema.scripts.convert_reaction_smiles \
+    python -m ord_schema.convert.scripts.convert_reaction_smiles \
         --input dataset.pb.gz --output reactions.smi
 """
 

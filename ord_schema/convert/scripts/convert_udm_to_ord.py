@@ -27,7 +27,7 @@ User-Friendly Reaction Format," ChemRxiv, https://doi.org/10.26434/chemrxiv-2023
 
 Example usage::
 
-    python -m ord_schema.scripts.convert_udm_to_ord \
+    python -m ord_schema.convert.scripts.convert_udm_to_ord \
         --input my_dataset.xml \
         --output my_dataset.pbtxt \
         --email me@example.com --person-name "Ada Lovelace" \

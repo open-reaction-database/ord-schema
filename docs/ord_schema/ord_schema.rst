@@ -13,6 +13,7 @@ Subpackages
    :maxdepth: 4
 
    ord_schema.artifacts
+   ord_schema.convert
    ord_schema.macros
    ord_schema.orm
    ord_schema.search

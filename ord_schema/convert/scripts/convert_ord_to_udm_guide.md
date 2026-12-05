@@ -13,7 +13,7 @@ xmllint --noout --schema udm_6_0_0.xsd dataset.xml
 ## Usage
 
 ```bash
-uv run python -m ord_schema.scripts.convert_ord_to_udm \
+uv run python -m ord_schema.convert.scripts.convert_ord_to_udm \
     --input dataset.pb.gz \
     --output dataset.xml
 ```
@@ -103,7 +103,7 @@ A UDM file read by `convert_udm_to_ord` and written by `convert_ord_to_udm` read
 ## Using the library
 
 ```python
-from ord_schema.scripts import convert_ord_to_udm
+from ord_schema.convert.scripts import convert_ord_to_udm
 
 document = convert_ord_to_udm.dataset_to_udm(dataset)
 print(document.dropped.most_common(5))

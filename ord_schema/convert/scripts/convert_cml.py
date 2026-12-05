@@ -27,12 +27,12 @@ over.
 
 Example usage::
 
-    python -m ord_schema.scripts.convert_cml import \
+    python -m ord_schema.convert.scripts.convert_cml import \
         --input reactions.cml --output reactions.pbtxt \
         --email me@example.com --person-name "Ada Lovelace" \
         --created-date 2024-01-15
 
-    python -m ord_schema.scripts.convert_cml export \
+    python -m ord_schema.convert.scripts.convert_cml export \
         --input dataset.pbtxt --output dataset.cml
 """
 

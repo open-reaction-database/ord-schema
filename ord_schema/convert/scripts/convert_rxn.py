@@ -51,12 +51,12 @@ V2000 counts line, an extension RDKit reads and other readers may not.
 
 Example usage::
 
-    python -m ord_schema.scripts.convert_rxn \
+    python -m ord_schema.convert.scripts.convert_rxn \
         --input reactions.rdf --output dataset.pbtxt \
         --name "Amide couplings" --description "Imported from reactions.rdf" \
         --email me@example.com --created-date 2026-12-04
 
-    python -m ord_schema.scripts.convert_rxn \
+    python -m ord_schema.convert.scripts.convert_rxn \
         --input dataset.pb.gz --output reactions.rdf
 """
 
@@ -73,9 +73,9 @@ from rdkit import Chem
 from rdkit.Chem import rdChemReactions
 
 from ord_schema import atomic_io, message_helpers, units
+from ord_schema.convert.scripts import convert_reaction_smiles
 from ord_schema.logging import get_logger
 from ord_schema.proto import reaction_pb2
-from ord_schema.scripts import convert_reaction_smiles
 
 logger = get_logger(__name__)
 

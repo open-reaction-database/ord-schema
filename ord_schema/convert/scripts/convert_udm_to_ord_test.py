@@ -21,8 +21,8 @@ import pytest
 
 from ord_schema import datasets as ds_io
 from ord_schema import validations
+from ord_schema.convert.scripts import convert_udm_to_ord as conv
 from ord_schema.proto import reaction_pb2
-from ord_schema.scripts import convert_udm_to_ord as conv
 
 TESTDATA = pathlib.Path(__file__).parent / "testdata"
 SAMPLE_UDM = TESTDATA / "sample_udm.xml"
@@ -1847,7 +1847,7 @@ def test_validation_errors_exit_cleanly(tmp_path):
     args = conv.parse_args(["--input", str(SAMPLE_UDM), "--output", str(out)])
     with (
         patch(
-            "ord_schema.scripts.convert_udm_to_ord.validations.validate_datasets",
+            "ord_schema.convert.scripts.convert_udm_to_ord.validations.validate_datasets",
             side_effect=validations.ValidationError("forced error"),
         ),
         pytest.raises(SystemExit, match=r"^1$") as exc_info,
@@ -1864,7 +1864,7 @@ def test_no_validate_writes_despite_mock_error(tmp_path):
         ["--input", str(SAMPLE_UDM), "--output", str(out), "--no-validate"]
     )
     with patch(
-        "ord_schema.scripts.convert_udm_to_ord.validations.validate_datasets",
+        "ord_schema.convert.scripts.convert_udm_to_ord.validations.validate_datasets",
         side_effect=validations.ValidationError("forced error"),
     ):
         conv.main(args)  # must NOT raise — validation is skipped

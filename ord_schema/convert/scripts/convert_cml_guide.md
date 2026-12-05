@@ -22,14 +22,14 @@ XML is parsed with the standard library; structures in `atomArray`/`bondArray` f
 ## Basic usage
 
 ```bash
-uv run python -m ord_schema.scripts.convert_cml import \
+uv run python -m ord_schema.convert.scripts.convert_cml import \
     --input reactions.cml \
     --output reactions.pbtxt \
     --person-name "Ada Lovelace" \
     --email ada@example.com \
     --created-date 2024-01-15
 
-uv run python -m ord_schema.scripts.convert_cml export \
+uv run python -m ord_schema.convert.scripts.convert_cml export \
     --input dataset.pbtxt \
     --output dataset.cml
 ```
@@ -71,7 +71,7 @@ CML has no record of who deposited a reaction or when, so `provenance` is set on
 **Import and validate a fully described file:**
 
 ```bash
-uv run python -m ord_schema.scripts.convert_cml import \
+uv run python -m ord_schema.convert.scripts.convert_cml import \
     --input screen.cml --output screen.pbtxt \
     --person-name "Ada Lovelace" --email ada@example.com --created-date 2024-01-15
 ```
@@ -79,14 +79,14 @@ uv run python -m ord_schema.scripts.convert_cml import \
 **Import skeleton reactions to fill in later:**
 
 ```bash
-uv run python -m ord_schema.scripts.convert_cml import \
+uv run python -m ord_schema.convert.scripts.convert_cml import \
     --input patents.cml --output patents.pbtxt --no-validate
 ```
 
 **Export a compressed binary dataset:**
 
 ```bash
-uv run python -m ord_schema.scripts.convert_cml export \
+uv run python -m ord_schema.convert.scripts.convert_cml export \
     --input dataset.pb.gz \
     --output dataset.cml
 ```
@@ -96,7 +96,7 @@ uv run python -m ord_schema.scripts.convert_cml export \
 ```python
 import pathlib
 
-from ord_schema.scripts import convert_cml
+from ord_schema.convert.scripts import convert_cml
 
 dataset = convert_cml.cml_to_dataset(pathlib.Path("reactions.cml"))
 text = convert_cml.dataset_to_cml(dataset)

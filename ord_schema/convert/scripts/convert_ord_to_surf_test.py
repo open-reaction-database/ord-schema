@@ -23,8 +23,8 @@ import pathlib
 import pytest
 
 from ord_schema import datasets
+from ord_schema.convert.scripts import convert_ord_to_surf, convert_surf_to_ord
 from ord_schema.proto import dataset_pb2, reaction_pb2
-from ord_schema.scripts import convert_ord_to_surf, convert_surf_to_ord
 
 SURF_DATA = pathlib.Path(__file__).parent / "testdata" / "surf"
 

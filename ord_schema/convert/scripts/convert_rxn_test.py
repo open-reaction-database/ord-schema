@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Tests for ord_schema.scripts.convert_rxn."""
+"""Tests for ord_schema.convert.scripts.convert_rxn."""
 
 import logging
 import pathlib
@@ -21,8 +21,8 @@ import pytest
 from rdkit.Chem import rdChemReactions
 
 from ord_schema import datasets, message_helpers
+from ord_schema.convert.scripts import convert_reaction_smiles, convert_rxn
 from ord_schema.proto import dataset_pb2, reaction_pb2
-from ord_schema.scripts import convert_reaction_smiles, convert_rxn
 
 TESTDATA = pathlib.Path(__file__).parent / "testdata"
 ESTERIFICATION_RXN = TESTDATA / "esterification.rxn"

@@ -14,12 +14,12 @@
 
 r"""Converts a SURF file to an ORD Dataset (.pbtxt or .pb).
 
-Each SURF row becomes one ORD Reaction; see ord_schema.surf for the mapping and the
-SURF version it follows.
+Each SURF row becomes one ORD Reaction; see ord_schema.convert.surf for the mapping and
+the SURF version it follows.
 
 Example usage::
 
-    python -m ord_schema.scripts.convert_surf_to_ord \
+    python -m ord_schema.convert.scripts.convert_surf_to_ord \
         --input reactions.tsv \
         --output reactions.pbtxt \
         --description "Minisci alkylations from the literature" \
@@ -31,7 +31,8 @@ import argparse
 import pathlib
 import sys
 
-from ord_schema import message_helpers, surf, validations
+from ord_schema import message_helpers, validations
+from ord_schema.convert import surf
 from ord_schema.logging import get_logger
 from ord_schema.proto import reaction_pb2
 

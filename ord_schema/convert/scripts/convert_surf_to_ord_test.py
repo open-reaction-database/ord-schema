@@ -22,9 +22,10 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from ord_schema import datasets, message_helpers, surf, validations
+from ord_schema import datasets, message_helpers, validations
+from ord_schema.convert import surf
+from ord_schema.convert.scripts import convert_surf_to_ord, convert_udm_to_ord
 from ord_schema.proto import reaction_pb2
-from ord_schema.scripts import convert_surf_to_ord, convert_udm_to_ord
 
 SURF_DATA = pathlib.Path(__file__).parent / "testdata" / "surf"
 DEPOSITOR_FLAGS = [
