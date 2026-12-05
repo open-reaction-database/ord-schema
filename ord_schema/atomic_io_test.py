@@ -119,12 +119,12 @@ def test_atomic_path_unique_temps_for_concurrent_callers(tmp_path):
 
 
 def test_atomic_path_gives_a_new_file_the_mode_open_would(tmp_path, umask):
-    """Temp and published file get 0o666 masked by the umask, like open(path, "w")."""
+    """The published file gets 0o666 masked by the umask, like open(path, "w")."""
     reference = tmp_path / "reference.bin"
     _write(reference.as_posix(), b"")
     dest = (tmp_path / "out.bin").as_posix()
     with atomic_io.atomic_path(dest) as tmp:
-        assert _mode(tmp) == 0o666 & ~umask
+        assert _mode(tmp) == 0o600
         _write(tmp, b"hello")
     assert _mode(dest) == _mode(reference) == 0o666 & ~umask
 
@@ -137,6 +137,19 @@ def test_atomic_path_keeps_an_existing_destinations_permissions(tmp_path, umask)
         _write(tmp, b"new")
     assert _read(dest) == b"new"
     assert _mode(dest) == 0o604
+
+
+def test_atomic_path_keeps_a_private_files_new_contents_private(tmp_path, umask):
+    """A 0o600 file's replacement is never readable by others, whatever the umask."""
+    dest = (tmp_path / "out.bin").as_posix()
+    _write(dest, b"old secret")
+    pathlib.Path(dest).chmod(0o600)
+    with atomic_io.atomic_path(dest) as tmp:
+        assert _mode(tmp) == 0o600
+        _write(tmp, b"new secret")
+        assert _mode(tmp) == 0o600
+    assert _read(dest) == b"new secret"
+    assert _mode(dest) == 0o600
 
 
 def test_atomic_path_does_not_carry_setuid_onto_new_content(tmp_path):
