@@ -38,7 +38,7 @@ import pathlib
 import sys
 from collections.abc import Sequence
 
-from ord_schema import datasets, rinchi
+from ord_schema import atomic_io, datasets, rinchi
 from ord_schema.logging import get_logger
 from ord_schema.proto import reaction_pb2
 from ord_schema.scripts import convert_reaction_smiles, convert_rxn
@@ -102,7 +102,10 @@ def write_rinchi_file(
                 result.web_key,
             )
         )
-    with pathlib.Path(path).open("w", encoding="utf-8", newline="") as file:
+    with (
+        atomic_io.atomic_path(path) as temp_path,
+        pathlib.Path(temp_path).open("w", encoding="utf-8", newline="") as file,
+    ):
         writer = csv.writer(file, delimiter="\t", lineterminator="\n")
         writer.writerow(COLUMNS)
         writer.writerows(rows)

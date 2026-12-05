@@ -55,7 +55,7 @@ from collections.abc import Callable, Sequence
 from rdkit import Chem
 from rdkit.Chem import rdChemReactions, rdmolfiles
 
-from ord_schema import datasets, message_helpers, validations
+from ord_schema import atomic_io, datasets, message_helpers, validations
 from ord_schema.logging import get_logger
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
@@ -524,9 +524,10 @@ def write_reaction_smiles_file(
             if reaction.reaction_id
             else reaction_smiles
         )
-    pathlib.Path(path).write_text(
-        "".join(f"{line}\n" for line in lines), encoding="utf-8"
-    )
+    with atomic_io.atomic_path(path) as temp_path:
+        pathlib.Path(temp_path).write_text(
+            "".join(f"{line}\n" for line in lines), encoding="utf-8"
+        )
     return len(lines)
 
 

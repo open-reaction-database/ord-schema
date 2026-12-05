@@ -1032,6 +1032,25 @@ def test_cli_export(tmp_path):
     assert len(root.findall(f"{CML}reaction")) == 1
 
 
+def test_cli_export_keeps_the_previous_file_when_a_write_fails(
+    tmp_path, fail_writes_partway
+):
+    dataset_path = tmp_path / "dataset.pbtxt"
+    message_helpers.save_message(
+        dataset_pb2.Dataset(reactions=[_round_trip_reaction()]), dataset_path
+    )
+    output = tmp_path / "out.cml"
+    output.write_text("previous", encoding="utf-8")
+    args = convert_cml.parse_args(
+        ["export", "--input", str(dataset_path), "--output", str(output)]
+    )
+    fail_writes_partway()
+    with pytest.raises(OSError, match=r"^disk full$"):
+        convert_cml.main(args)
+    assert output.read_text(encoding="utf-8") == "previous"
+    assert sorted(tmp_path.iterdir()) == [dataset_path, output]
+
+
 def test_cli_requires_a_command():
     with pytest.raises(SystemExit, match=r"^2$"):
         convert_cml.parse_args([])

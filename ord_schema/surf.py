@@ -47,7 +47,7 @@ from typing import TypeVar
 from google.protobuf import message as protobuf_message
 
 import ord_schema
-from ord_schema import message_helpers, units, updates
+from ord_schema import atomic_io, message_helpers, units, updates
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
 logger = logging.getLogger(__name__)
@@ -1142,7 +1142,10 @@ def write_surf(
         back as; see :class:`SurfTable`.
     """
     table = dataset_to_surf(dataset)
-    with pathlib.Path(filename).open("w", encoding="utf-8", newline="") as f:
+    with (
+        atomic_io.atomic_path(filename) as temp_path,
+        pathlib.Path(temp_path).open("w", encoding="utf-8", newline="") as f,
+    ):
         writer = csv.DictWriter(
             f,
             fieldnames=table.columns,

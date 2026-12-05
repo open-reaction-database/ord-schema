@@ -381,6 +381,20 @@ def test_write_reaction_smiles_file_skips_unwritable(tmp_path, caplog):
     assert len(path.read_text().splitlines()) == 1
 
 
+def test_write_reaction_smiles_file_keeps_the_previous_file_when_a_write_fails(
+    tmp_path, fail_writes_partway
+):
+    path = tmp_path / "out.smi"
+    path.write_text("previous", encoding="utf-8")
+    fail_writes_partway()
+    with pytest.raises(OSError, match=r"^disk full$"):
+        convert_reaction_smiles.write_reaction_smiles_file(
+            [_reaction_with_roles()], path
+        )
+    assert path.read_text(encoding="utf-8") == "previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
