@@ -14,13 +14,13 @@
 
 r"""Converts an ORD Dataset to a SURF file.
 
-Each Reaction becomes one SURF row; see ord_schema.surf for the mapping and the SURF
-version it follows. Every field the file would not give back on import is listed at
-the end, with the number of reactions that held it.
+Each Reaction becomes one SURF row; see ord_schema.convert.surf for the mapping and the
+SURF version it follows. Every field the file would not give back on import is listed
+at the end, with the number of reactions that held it.
 
 Example usage::
 
-    python -m ord_schema.scripts.convert_ord_to_surf \
+    python -m ord_schema.convert.scripts.convert_ord_to_surf \
         --input dataset.pb.gz \
         --output dataset.tsv
 """
@@ -29,7 +29,8 @@ import argparse
 import pathlib
 import sys
 
-from ord_schema import datasets, surf
+from ord_schema import datasets
+from ord_schema.convert import surf
 from ord_schema.logging import get_logger
 
 logger = get_logger(__name__)

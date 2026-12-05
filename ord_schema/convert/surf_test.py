@@ -20,7 +20,8 @@ import logging
 import pytest
 from rdkit import Chem
 
-from ord_schema import surf, updates, validations
+from ord_schema import updates, validations
+from ord_schema.convert import surf
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
 _Role = reaction_pb2.ReactionRole

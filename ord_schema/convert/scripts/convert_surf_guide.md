@@ -10,7 +10,7 @@ Two scripts convert between SURF and ORD:
 - `convert_surf_to_ord.py` reads a SURF file into an ORD `Dataset`.
 - `convert_ord_to_surf.py` writes an ORD `Dataset` as a SURF file, and lists every field the file would not give back on import.
 
-Both are thin wrappers over [`ord_schema/surf.py`](../surf.py): `read_surf` / `surf_to_dataset` and `write_surf` / `dataset_to_surf`.
+Both are thin wrappers over [`ord_schema/convert/surf.py`](../surf.py): `read_surf` / `surf_to_dataset` and `write_surf` / `dataset_to_surf`.
 
 The format is described in Nippa et al., "Simple User-Friendly Reaction Format," *Mol. Inf.* 2025, 44, e202400361, <https://doi.org/10.1002/minf.202400361>. The column names and their conventions follow the reference implementation, [alexarnimueller/surf](https://github.com/alexarnimueller/surf), at release v1.0.0 (<https://doi.org/10.5281/zenodo.13969986>).
 
@@ -23,7 +23,7 @@ The reference implementation has its own `surf2ord.py` and `ord2surf.py`. These 
 ## SURF → ORD
 
 ```bash
-uv run python -m ord_schema.scripts.convert_surf_to_ord \
+uv run python -m ord_schema.convert.scripts.convert_surf_to_ord \
     --input reactions.tsv \
     --output reactions.pbtxt \
     --description "Minisci alkylations from the literature" \
@@ -111,7 +111,7 @@ The paper specifies yields in percent, but the reference implementation's own ex
 ## ORD → SURF
 
 ```bash
-uv run python -m ord_schema.scripts.convert_ord_to_surf \
+uv run python -m ord_schema.convert.scripts.convert_ord_to_surf \
     --input dataset.pb.gz \
     --output dataset.tsv
 ```
@@ -161,7 +161,7 @@ A SURF file read and written again comes back as written, except where import no
 - Solvent fractions that did not sum to 1 come back as shares of their sum, with `concentration_mol_l` adjusted to the same total volume.
 - Yields read with `--yields-as-fractions` come back as percentages.
 
-`ord_schema/scripts/convert_ord_to_surf_test.py` checks this on the example data in `testdata/surf/`.
+`ord_schema/convert/scripts/convert_ord_to_surf_test.py` checks this on the example data in `testdata/surf/`.
 
 ---
 
@@ -187,7 +187,7 @@ Use the UDM route when the UDM file is the only one you have.
 ## Using the library
 
 ```python
-from ord_schema import surf
+from ord_schema.convert import surf
 
 dataset = surf.read_surf("reactions.tsv", name="Minisci", yields_as_fractions=True)
 table = surf.dataset_to_surf(dataset)

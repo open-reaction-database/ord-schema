@@ -22,8 +22,8 @@ from google.protobuf import text_format
 from rdkit import Chem
 
 from ord_schema import message_helpers
+from ord_schema.convert.scripts import convert_cml
 from ord_schema.proto import dataset_pb2, reaction_pb2
-from ord_schema.scripts import convert_cml
 
 TESTDATA = pathlib.Path(__file__).parent / "testdata"
 USPTO_EXCERPT = TESTDATA / "uspto_excerpt.cml"

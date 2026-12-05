@@ -19,9 +19,9 @@ invented conditions and yields. The RDfile's DOI sits under Crossref's 10.5555 t
 prefix and is not registered, so it names no paper.
 
 The convert_reaction_smiles and convert_rxn tests read these files. To regenerate them,
-run from the repository root::
+run from this directory::
 
-    uv run python ord_schema/scripts/testdata/generate_reaction_format_fixtures.py
+    uv run python generate_reaction_format_fixtures.py
 
 RDKit writes the RXN blocks and the embedded molfile, so another RDKit release may
 change their coordinates or header lines.

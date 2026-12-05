@@ -25,9 +25,10 @@ from google.protobuf import text_format
 from rdkit import Chem
 
 import ord_schema
-from ord_schema import datasets, message_helpers, surf
+from ord_schema import datasets, message_helpers
+from ord_schema.convert import surf
+from ord_schema.convert.scripts import convert_ord_to_udm, convert_udm_to_ord
 from ord_schema.proto import dataset_pb2, reaction_pb2
-from ord_schema.scripts import convert_ord_to_udm, convert_udm_to_ord
 
 TESTDATA = pathlib.Path(__file__).parent / "testdata"
 SAMPLE_UDM = TESTDATA / "sample_udm.xml"

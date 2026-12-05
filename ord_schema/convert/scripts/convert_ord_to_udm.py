@@ -23,7 +23,7 @@ number of reactions that held it.
 
 Example usage::
 
-    python -m ord_schema.scripts.convert_ord_to_udm \
+    python -m ord_schema.convert.scripts.convert_ord_to_udm \
         --input dataset.pb.gz \
         --output dataset.xml
 """

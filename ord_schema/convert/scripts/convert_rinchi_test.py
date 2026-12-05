@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Tests for ord_schema.scripts.convert_rinchi.
+"""Tests for ord_schema.convert.scripts.convert_rinchi.
 
 Expected values are the worked examples of the RInChI 1.00 technical manual (InChI
 Trust, 2017), written as forward reactions.
@@ -24,9 +24,14 @@ import pathlib
 
 import pytest
 
-from ord_schema import datasets, rinchi
+from ord_schema import datasets
+from ord_schema.convert import rinchi
+from ord_schema.convert.scripts import (
+    convert_reaction_smiles,
+    convert_rinchi,
+    convert_rxn,
+)
 from ord_schema.proto import dataset_pb2, reaction_pb2
-from ord_schema.scripts import convert_reaction_smiles, convert_rinchi, convert_rxn
 
 TESTDATA = pathlib.Path(__file__).parent / "testdata"
 

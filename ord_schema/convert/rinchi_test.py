@@ -22,7 +22,7 @@ library (github.com/IUPAC-InChI/RInChI, ``src/test``).
 import pytest
 from rdkit.Chem import rdChemReactions
 
-from ord_schema import rinchi
+from ord_schema.convert import rinchi
 
 ACETIC_ACID = "InChI=1S/C2H4O2/c1-2(3)4/h1H3,(H,3,4)"
 ETHANOL = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"

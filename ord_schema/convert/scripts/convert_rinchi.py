@@ -28,7 +28,7 @@ The output is a tab-separated table with a header row, then one row per reaction
 
 Example usage::
 
-    python -m ord_schema.scripts.convert_rinchi \
+    python -m ord_schema.convert.scripts.convert_rinchi \
         --input dataset.pb.gz --output rinchis.tsv
 """
 
@@ -38,10 +38,11 @@ import pathlib
 import sys
 from collections.abc import Sequence
 
-from ord_schema import atomic_io, datasets, rinchi
+from ord_schema import atomic_io, datasets
+from ord_schema.convert import rinchi
+from ord_schema.convert.scripts import convert_reaction_smiles, convert_rxn
 from ord_schema.logging import get_logger
 from ord_schema.proto import reaction_pb2
-from ord_schema.scripts import convert_reaction_smiles, convert_rxn
 
 logger = get_logger(__name__)
 

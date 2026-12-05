@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Tests for ord_schema.scripts.convert_reaction_smiles."""
+"""Tests for ord_schema.convert.scripts.convert_reaction_smiles."""
 
 import logging
 import pathlib
@@ -22,8 +22,8 @@ import pytest
 from rdkit import Chem
 
 from ord_schema import datasets, message_helpers
+from ord_schema.convert.scripts import convert_reaction_smiles
 from ord_schema.proto import dataset_pb2, reaction_pb2
-from ord_schema.scripts import convert_reaction_smiles
 
 TESTDATA = pathlib.Path(__file__).parent / "testdata"
 REACTIONS_SMI = TESTDATA / "reactions.smi"

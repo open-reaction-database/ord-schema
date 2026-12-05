@@ -5,13 +5,13 @@ Reaction SMILES, RXN Files, and RInChI
 Two converters move reactions between ORD datasets and the common structure-only
 reaction formats:
 
-* ``ord_schema.scripts.convert_reaction_smiles`` reads and writes text files of reaction
-  SMILES or CXSMILES, one reaction per line.
-* ``ord_schema.scripts.convert_rxn`` reads and writes MDL RXN files (one reaction, V2000
-  or V3000) and RDfiles (any number of reactions, with data fields).
+* ``ord_schema.convert.scripts.convert_reaction_smiles`` reads and writes text files of
+  reaction SMILES or CXSMILES, one reaction per line.
+* ``ord_schema.convert.scripts.convert_rxn`` reads and writes MDL RXN files (one
+  reaction, V2000 or V3000) and RDfiles (any number of reactions, with data fields).
 
-A third, ``ord_schema.scripts.convert_rinchi``, exports the RInChI and RInChIKeys of
-each reaction; see `RInChI`_.
+A third, ``ord_schema.convert.scripts.convert_rinchi``, exports the RInChI and
+RInChIKeys of each reaction; see `RInChI`_.
 
 Both take ``--input`` and ``--output``. When ``--input`` is an ORD dataset (``.pb``,
 ``.pbtxt``, or ``.json``, optionally gzipped, or ``.parquet``) the reactions are
@@ -26,7 +26,7 @@ Importing
 
 .. code-block:: bash
 
-   python -m ord_schema.scripts.convert_rxn \
+   python -m ord_schema.convert.scripts.convert_rxn \
        --input reactions.rdf --output dataset.pbtxt \
        --name "Amide couplings" --description "Imported from reactions.rdf" \
        --email me@example.com --person-name "Ada Lovelace" --created-date 2026-12-04
@@ -89,9 +89,9 @@ Exporting
 
 .. code-block:: bash
 
-   python -m ord_schema.scripts.convert_reaction_smiles \
+   python -m ord_schema.convert.scripts.convert_reaction_smiles \
        --input dataset.pb.gz --output reactions.smi
-   python -m ord_schema.scripts.convert_rxn \
+   python -m ord_schema.convert.scripts.convert_rxn \
        --input dataset.pb.gz --output reactions.rdf
 
 ``convert_rxn`` writes an RDfile, or a single RXN file when ``--output`` ends in
@@ -129,7 +129,7 @@ only exports.
 
 .. code-block:: bash
 
-   python -m ord_schema.scripts.convert_rinchi \
+   python -m ord_schema.convert.scripts.convert_rinchi \
        --input dataset.pb.gz --output rinchis.tsv
 
 The output is a tab-separated table with a header row and one row per reaction:
@@ -152,6 +152,6 @@ is written as a forward one: ``/d+``, or ``/d-`` when RInChI lists the products 
 RAuxInfo, which records drawing coordinates, is not written.
 
 The computation follows the RInChI 1.00 technical manual and uses the InChI library
-bundled with RDKit, so it needs no other software. ``ord_schema.rinchi`` also computes
-the RInChI of any V2000 RXN block or list of InChIs. Its tests check the manual's
-worked examples and reference outputs from the RInChI library's own test suite.
+bundled with RDKit, so it needs no other software. ``ord_schema.convert.rinchi`` also
+computes the RInChI of any V2000 RXN block or list of InChIs. Its tests check the
+manual's worked examples and reference outputs from the RInChI library's own test suite.
