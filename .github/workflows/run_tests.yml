@@ -34,10 +34,14 @@ jobs:
   test_ord_schema:
     strategy:
       matrix:
-        # Linux only: macOS runners are a scarce shared queue. The os axis has one entry rather
-        # than none because it is part of each job's check name, which the main ruleset requires.
+        # Every Python version runs on Linux; macOS runners are a scarce shared queue, so macOS
+        # runs one. The main ruleset requires the (ubuntu-latest, 3.12) and (macos-latest, 3.12)
+        # check names, which is why os stays an axis and the macOS entry is 3.12.
         os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          - os: macos-latest
+            python-version: "3.12"
     runs-on: ${{ matrix.os }}
     env:
       # Only ${{ }} is expanded in env values, so $GITHUB_WORKSPACE here would stay a literal
@@ -92,7 +96,7 @@ jobs:
         # entry only; running them on every entry at once trips PubChem's per-IP
         # throttling (503 ServerBusy). Other entries skip them (see resolvers_test).
         env:
-          ORD_LIVE_RESOLVERS: ${{ matrix.python-version == '3.12' }}
+          ORD_LIVE_RESOLVERS: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' }}
         run: |
           uv run coverage erase
           # -n auto: the ORM tests run one PostgreSQL cluster per xdist worker and clone a
@@ -113,9 +117,12 @@ jobs:
   test_notebooks:
     strategy:
       matrix:
-        # Linux only, with a one-entry os axis for the required check names (see test_ord_schema).
+        # Every Python version on Linux, one on macOS (see test_ord_schema).
         os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          - os: macos-latest
+            python-version: "3.12"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
