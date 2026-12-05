@@ -18,6 +18,7 @@ import contextlib
 import enum
 import functools
 import gzip
+import itertools
 import os
 import pathlib
 import posixpath
@@ -322,6 +323,35 @@ def is_repeated(field: FieldDescriptor) -> bool:
     if repeated is not None:
         return bool(repeated)
     return field.label == FieldDescriptor.LABEL_REPEATED
+
+
+def set_field_paths(message: ord_schema.Message, prefix: str = "") -> Iterator[str]:
+    """Yields the path of every set scalar field in ``message``.
+
+    Args:
+        message: Message to walk.
+        prefix: Path of ``message`` itself, ending in a dot, or empty at the root.
+
+    Yields:
+        Dotted field paths. Repeated elements and map entries appear under the
+        field's own name, once per element.
+    """
+    for field, value in message.ListFields():
+        path = f"{prefix}{field.name}"
+        if field.message_type is None:
+            count = len(value) if is_repeated(field) else 1
+            yield from itertools.repeat(path, count)
+        elif field.message_type.GetOptions().map_entry:
+            for item in value.values():
+                if isinstance(item, ord_schema.Message):
+                    yield from set_field_paths(item, f"{path}.")
+                else:
+                    yield path
+        elif is_repeated(field):
+            for item in value:
+                yield from set_field_paths(item, f"{path}.")
+        else:
+            yield from set_field_paths(value, f"{path}.")
 
 
 def find_submessages(

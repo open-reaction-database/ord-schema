@@ -41,7 +41,7 @@ import math
 import os
 import pathlib
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import TypeVar
 
 from google.protobuf import message as protobuf_message
@@ -1186,7 +1186,7 @@ def dataset_to_surf(dataset: dataset_pb2.Dataset) -> SurfTable:
         remaining.CopyFrom(reaction)
         label = reaction.reaction_id or f"reaction {index}"
         rows.append(_reaction_to_row(remaining, findings, label))
-        dropped.update(set(_field_paths(remaining)))
+        dropped.update(set(message_helpers.set_field_paths(remaining)))
     findings.log()
     return SurfTable(columns=_columns(rows), rows=rows, dropped=dropped)
 
@@ -1808,31 +1808,3 @@ def _component_sort_key(column: str) -> tuple[bool, str, int, str]:
     assert match is not None  # Callers pass only component columns.
     prefix, index, field = match.groups()
     return (prefix == "product", prefix, int(index), field)
-
-
-def _field_paths(message: protobuf_message.Message, prefix: str = "") -> Iterator[str]:
-    """Yields the path of every set scalar field in ``message``.
-
-    Args:
-        message: Message to walk.
-        prefix: Path of ``message`` itself, ending in a dot, or empty at the root.
-
-    Yields:
-        Dotted field paths. Repeated elements and map entries appear under the
-        field's own name, once per element.
-    """
-    for field, value in message.ListFields():
-        path = f"{prefix}{field.name}"
-        if field.message_type is None:
-            yield path
-        elif field.message_type.GetOptions().map_entry:
-            for item in value.values():
-                if isinstance(item, protobuf_message.Message):
-                    yield from _field_paths(item, f"{path}.")
-                else:
-                    yield path
-        elif message_helpers.is_repeated(field):
-            for item in value:
-                yield from _field_paths(item, f"{path}.")
-        else:
-            yield from _field_paths(value, f"{path}.")
