@@ -311,14 +311,16 @@ class UnitResolver:
                     if string_unit in self._resolver:
                         raise KeyError(f"duplicated unit: {string_unit}")
                     self._resolver[string_unit] = (message, unit)
-        # Values must have zero or one decimal point and may carry an exponent
-        # with or without a sign ("1e07", "1e-05", and "1e+07", which is how
-        # format_message writes large values). Whitespace between the value and
-        # the unit is optional. Units may contain "/", "^", and "⁻" ("mL/min",
-        # "1/cm", "cm^-1", "cm⁻¹") and may end in "-1" ("cm-1"). Other hyphens
-        # are permitted only in the numeric part, as in "1-2 h".
+        # Values must have zero or one decimal point, which may lead (".5"), and
+        # may carry an exponent with or without a sign ("1e07", "1e-05", and
+        # "1e+07", which is how format_message writes large values). Whitespace
+        # between the value and the unit is optional. Units may contain "/", "^",
+        # and "⁻" ("mL/min", "1/cm", "cm^-1", "cm⁻¹") and may end in "-1"
+        # ("cm-1"). Other hyphens are permitted only in the numeric part, as in
+        # "1-2 h".
+        number = r"-?(?:\d+\.?\d*|\.\d+)"
         self._pattern = re.compile(
-            r"(-?\d+\.?\d*(?:[eE][+-]?\d+)?)(?:[-±](-?\d+\.?\d*))?"
+            rf"({number}(?:[eE][+-]?\d+)?)(?:[-±]({number}))?"
             r"\s*([\w\sμ°/^⁻]+(?:-1)?)\.?"
         )
 
