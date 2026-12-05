@@ -83,7 +83,7 @@ uv run python -m ord_schema.scripts.convert_udm_to_ord \
 
 SURF files often nest chemistry under `VARIATION/SECTION` and write amounts as `0.3000 mmol`; the converter handles both. Empty `<LEGAL />` still needs `--name` / `--description` for ORD dataset validation.
 
-`ord_schema/scripts/testdata/sample_udm.xml` is a small synthetic UDM file you can convert locally. This repository does not ship a real SURF export or an example from the UDM project. For those, use [alexarnimueller/surf](https://github.com/alexarnimueller/surf) or [PistoiaAlliance/UDM](https://github.com/PistoiaAlliance/UDM). Cite SURF as Nippa, Mueller, Atz, Konrad, Grether, Martin & Schneider (2023), "Simple User-Friendly Reaction Format," ChemRxiv, <https://doi.org/10.26434/chemrxiv-2023-nfq7h>.
+`ord_schema/scripts/testdata/sample_udm.xml` is a small synthetic UDM file you can convert locally. `ord_schema/scripts/testdata/surf/` holds rows of two published SURF files with their UDM exports. For full examples, use [alexarnimueller/surf](https://github.com/alexarnimueller/surf) or [PistoiaAlliance/UDM](https://github.com/PistoiaAlliance/UDM). A SURF file can also be read directly, without the UDM export; see the [SURF guide](convert_surf_guide.md). Cite SURF as Nippa, Mueller, Atz, Konrad, Grether, Martin & Schneider (2023), "Simple User-Friendly Reaction Format," ChemRxiv, <https://doi.org/10.26434/chemrxiv-2023-nfq7h>.
 
 **Convert without validation (faster, for drafts):**
 

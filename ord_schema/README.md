@@ -54,6 +54,7 @@ flowchart TB
 | [`parquet.py`](parquet.py) | the Parquet serialization of a `Dataset`, and `DatasetView`, which streams a file rather than materializing it |
 | [`huggingface.py`](huggingface.py) | fetches published datasets from the ord-data mirror and derived artifacts from ord-artifacts; needs the `huggingface` extra |
 | [`atomic_io.py`](atomic_io.py) | write-then-rename helpers, so a failure partway leaves the previous file intact |
+| [`surf.py`](surf.py) | reads and writes SURF, a tab-separated table of reactions, as a `Dataset` |
 
 A Parquet dataset is one row per `Reaction` — `reaction_id` plus the wire-format
 `reaction` bytes — with the `Dataset` scalar fields in the footer under `ord.*` keys.
@@ -108,6 +109,9 @@ python -m ord_schema.scripts.convert_reaction_smiles --input=dataset.pb.gz \
     --output=reactions.smi
 
 python -m ord_schema.scripts.convert_rinchi --input=dataset.pb.gz --output=rinchis.tsv
+
+python -m ord_schema.scripts.convert_surf_to_ord --input=reactions.tsv
+python -m ord_schema.scripts.convert_ord_to_surf --input=dataset.pb.gz
 ```
 
 Every option shown is required; each script takes optional ones too, so ask it for
@@ -121,7 +125,9 @@ into a dataset and writes a dataset back out as CMLReact; see
 `convert_reaction_smiles.py` import RXN files, RDfiles, and reaction SMILES as skeleton
 reactions and export a dataset's structures and roles back to them, and
 `convert_rinchi.py` exports each reaction's RInChI and RInChIKeys; see
-[the guide](../docs/guides/reaction_formats.rst).
+[the guide](../docs/guides/reaction_formats.rst). `convert_surf_to_ord.py` and
+`convert_ord_to_surf.py` convert SURF files in both directions; see
+[their guide](scripts/convert_surf_guide.md).
 
 Deriving the query artifacts is separate, and runs in dependency order — projection
 first, then structures and pivots from it; see
