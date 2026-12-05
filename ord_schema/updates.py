@@ -29,6 +29,7 @@ _REACTION_ID_RE = re.compile("^ord-[0-9a-f]{32}$")
 _DATASET_ID_RE = re.compile("^ord_dataset-[0-9a-f]{32}$")
 
 # reaction_id shapes the ORD Reaction Editor generates; see is_editor_placeholder_id.
+_EDITOR_PLACEHOLDER_ID_RE = re.compile("^editor-[0-9a-f]{32}$")
 _EDITOR_NEW_ID_RE = re.compile("^[0-9a-f]{32}$")
 _EDITOR_DUPLICATE_ID_RE = re.compile("^duplicate-.*[-_][0-9a-f]{32}$")
 
@@ -93,14 +94,17 @@ def assign_id_substitutions(
 def is_editor_placeholder_id(reaction_id: str) -> bool:
     """Returns True if ``reaction_id`` has the shape of an ORD Reaction Editor ID.
 
-    The editor gives a new reaction ``uuid4().hex`` (32 lowercase hex characters
-    with no ``ord-`` prefix) and a copy of reaction ``<id>`` either
-    ``duplicate-<id>-<hex>`` or ``duplicate-<id>_<hex>``. These carry nothing from
-    the submitter, so ``apply_reaction_updates`` does not keep them.
+    The editor's placeholder is ``editor-<hex>``, where ``<hex>`` is a
+    ``uuid4().hex`` (32 lowercase hex characters); it gives one to a reaction with no
+    ID and to one whose ID another reaction in its dataset already has. Reactions
+    saved by earlier versions of the editor carry its earlier shapes: ``uuid4().hex``
+    alone for a new reaction, and ``duplicate-<id>-<hex>`` or
+    ``duplicate-<id>_<hex>`` for a copy of reaction ``<id>``. None of these carry
+    anything from the submitter, so ``apply_reaction_updates`` does not keep them.
 
-    The match is on shape alone, so a submitter's own ID of either shape (a bare
-    32-character lowercase hex string, for example) is taken for a placeholder and
-    not kept.
+    The match is on shape alone, so a submitter's own ID of one of these shapes (a
+    bare 32-character lowercase hex string, for example) is taken for a placeholder
+    and not kept.
 
     Args:
         reaction_id: A reaction_id as found in a submitted dataset.
@@ -109,7 +113,8 @@ def is_editor_placeholder_id(reaction_id: str) -> bool:
         True if ``reaction_id`` matches one of the editor's generated shapes.
     """
     return bool(
-        _EDITOR_NEW_ID_RE.fullmatch(reaction_id)
+        _EDITOR_PLACEHOLDER_ID_RE.fullmatch(reaction_id)
+        or _EDITOR_NEW_ID_RE.fullmatch(reaction_id)
         or _EDITOR_DUPLICATE_ID_RE.fullmatch(reaction_id)
     )
 

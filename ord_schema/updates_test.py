@@ -22,6 +22,7 @@ from ord_schema import parquet, updates, validations
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
 _CANONICAL_ID = "ord-c0bbd41f095a44a78b6221135961d809"
+_EDITOR_PLACEHOLDER_ID = "editor-89abcdef0123456789abcdef01234567"
 _EDITOR_NEW_ID = "0123456789abcdef0123456789abcdef"
 _EDITOR_DUPLICATE_ID = "duplicate-submitted-1_fedcba9876543210fedcba9876543210"
 
@@ -59,6 +60,7 @@ def _make_mixed_dataset() -> dataset_pb2.Dataset:
             reaction_pb2.Reaction(),
             reaction_pb2.Reaction(reaction_id=_EDITOR_NEW_ID),
             reaction_pb2.Reaction(reaction_id=_EDITOR_DUPLICATE_ID),
+            reaction_pb2.Reaction(reaction_id=_EDITOR_PLACEHOLDER_ID),
         ],
     )
 
@@ -76,11 +78,11 @@ def _check_mixed_dataset(
     crude_component = reactions[0].inputs["x"].crude_components[0]
     assert crude_component.reaction_id == reactions[4].reaction_id
     if keep_submitted_ids:
-        expected = [[], ["submitted-1"], ["submitted-2"], [], [], []]
+        expected = [[], ["submitted-1"], ["submitted-2"], [], [], [], []]
     else:
         expected = [[]] * len(reactions)
     assert [_submitted_ids(r) for r in reactions] == expected
-    assert [len(r.provenance.record_modified) for r in reactions] == [0, 1, 1, 1, 1, 1]
+    assert [len(r.provenance.record_modified) for r in reactions] == [0] + [1] * 6
     for reaction, submitted_ids in zip(reactions[1:], expected[1:], strict=True):
         details = reaction.provenance.record_modified[0].details
         assert (updates.SUBMITTED_REACTION_ID_DETAILS in details) == bool(submitted_ids)
@@ -181,6 +183,7 @@ class TestIsEditorPlaceholderId:
     @pytest.mark.parametrize(
         "reaction_id",
         [
+            _EDITOR_PLACEHOLDER_ID,
             _EDITOR_NEW_ID,
             _EDITOR_DUPLICATE_ID,
             "duplicate-submitted-1-fedcba9876543210fedcba9876543210",
@@ -208,6 +211,14 @@ class TestIsEditorPlaceholderId:
             "duplicate-fedcba9876543210fedcba9876543210",
             "copy-submitted-1-fedcba9876543210fedcba9876543210",
             _EDITOR_DUPLICATE_ID + "x",
+            _EDITOR_PLACEHOLDER_ID.upper(),
+            _EDITOR_PLACEHOLDER_ID[:-1],
+            _EDITOR_PLACEHOLDER_ID + "0",
+            "my-" + _EDITOR_PLACEHOLDER_ID,
+            _EDITOR_PLACEHOLDER_ID.replace("-", "_"),
+            # A user's own numbering with the same prefix.
+            "editor-1",
+            "editor-",
         ],
     )
     def test_other_ids(self, reaction_id):
@@ -363,7 +374,14 @@ class TestApplyReactionUpdates:
         ]
 
     @pytest.mark.parametrize(
-        "reaction_id", ["", _CANONICAL_ID, _EDITOR_NEW_ID, _EDITOR_DUPLICATE_ID]
+        "reaction_id",
+        [
+            "",
+            _CANONICAL_ID,
+            _EDITOR_PLACEHOLDER_ID,
+            _EDITOR_NEW_ID,
+            _EDITOR_DUPLICATE_ID,
+        ],
     )
     def test_keep_submitted_ids_skips(self, reaction_id):
         reaction = reaction_pb2.Reaction(reaction_id=reaction_id)

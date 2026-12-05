@@ -44,7 +44,8 @@ interactively with the ORD web editor.
 The :doc:`reaction editor <editor>` is the easiest place to start. A dataset of
 many similar reactions is quicker to build from a
 :doc:`template <guides/templates>`, and :doc:`guides/compound_identifiers` covers
-finding a SMILES or InChI string for each compound.
+finding a SMILES or InChI string for each compound. :doc:`guides/catalysts` gives the
+recommended way to record metal catalysts, ligands, and catalyst loading.
 
 .. tabs::
 
@@ -181,3 +182,4 @@ database.
    editor
    guides/templates
    guides/compound_identifiers
+   guides/catalysts
