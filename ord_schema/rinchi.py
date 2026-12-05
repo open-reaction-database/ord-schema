@@ -357,9 +357,12 @@ def _read_count(counts: str, start: int) -> int:
     if not field.strip():
         return 0
     try:
-        return int(field)
+        count = int(field)
     except ValueError as error:
         raise ValueError(f"unreadable RXN counts line: {counts!r}") from error
+    if count < 0:
+        raise ValueError(f"negative count in RXN counts line: {counts!r}")
+    return count
 
 
 def rinchi_from_rxn_block(rxn_block: str, *, equilibrium: bool = False) -> RInChI:
@@ -376,8 +379,9 @@ def rinchi_from_rxn_block(rxn_block: str, *, equilibrium: bool = False) -> RInCh
         The RInChI and its keys.
 
     Raises:
-        ValueError: If the block is not a V2000 RXN block, its molecule count does not
-            match its counts line, or InChI cannot read one of its molfiles.
+        ValueError: If the block is not a V2000 RXN block, its counts line is
+            unreadable, has a negative count, or does not match its molecule count, or
+            InChI cannot read one of its molfiles.
     """
     lines = rxn_block.splitlines()
     if not lines or not lines[0].startswith("$RXN"):

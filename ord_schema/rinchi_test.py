@@ -304,6 +304,14 @@ def test_rinchi_from_rxn_block_no_structures(reactant, product, no_structures):
         ("$RXN\n\n\n", r"RXN block has no counts line"),
         ("$RXN\n\n\n\n  a  1\n", r"unreadable RXN counts line: '  a  1'"),
         (
+            _rxn_block(" -1  2", EMPTY_MOLBLOCK),
+            r"negative count in RXN counts line: ' -1  2'",
+        ),
+        (
+            _rxn_block("  1  1 -1", EMPTY_MOLBLOCK),
+            r"negative count in RXN counts line: '  1  1 -1'",
+        ),
+        (
             _rxn_block("  1  1", EMPTY_MOLBLOCK),
             r"RXN counts line gives 2 molecule\(s\), but the block has 1",
         ),
