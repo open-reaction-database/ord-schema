@@ -15,6 +15,7 @@
 """Tests for ord_schema.artifacts.projection."""
 
 import pathlib
+import re
 import time
 from datetime import datetime
 from types import SimpleNamespace
@@ -392,7 +393,7 @@ def test_write_projection_reads_the_reaction_id_column(tmp_path):
         pa.table({"reaction_id": ["ord-in-column"], "reaction": [blob]}, schema=schema),
         path,
     )
-    with pytest.raises(ValueError, match=f"{path}.*disagrees"):
+    with pytest.raises(ValueError, match=f"{re.escape(str(path))}.*disagrees"):
         projection.write_projection(path, tmp_path / "projection.parquet")
 
 

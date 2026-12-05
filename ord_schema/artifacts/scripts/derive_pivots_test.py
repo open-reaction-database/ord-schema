@@ -237,7 +237,7 @@ def test_files_that_are_not_this_level_s_pivots_are_not_counted(projected, caplo
         for message in messages
     )
     warnings = _warnings(caplog)
-    assert sorted(warning.split("/")[-1] for warning in warnings) == [
+    assert sorted(pathlib.Path(warning).name for warning in warnings) == [
         "another-level.parquet holds outcomes.products: not counted at workups",
         "corrupt.parquet cannot be read as Parquet: not counted at workups",
         "unstamped.parquet carries no pivot level: not counted at workups",

@@ -177,7 +177,10 @@ class DatasetWriter:
             with contextlib.suppress(Exception):
                 self._writer.close()
         finally:
-            with contextlib.suppress(FileNotFoundError):
+            # Any OSError, so the error being unwound is the one that propagates:
+            # Windows refuses to remove a file that is still open, which it is when
+            # writer.close failed above.
+            with contextlib.suppress(OSError):
                 pathlib.Path(self._tmp_path).unlink()
 
     def _flush(self) -> None:

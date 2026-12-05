@@ -639,8 +639,12 @@ def test_each_part_of_a_file_identity_catches_a_replacement_the_others_miss(tmp_
     assert resized != renamed
 
     # Rewritten in place at the same length: inode and size both hold, and the
-    # timestamp is what is left to notice.
+    # timestamp is what is left to notice. The later mtime is set rather than left to
+    # the clock, whose tick on Windows is coarse enough that every write in this test
+    # can fall within one.
     path.write_bytes(b"longer than beforE")
+    later = resized.modified + 1_000_000_000
+    os.utime(path, ns=(later, later))
     retimed = pivot.file_identity(path)
     assert (retimed.inode, retimed.size) == (resized.inode, resized.size)
     assert retimed != resized
