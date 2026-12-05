@@ -13,6 +13,9 @@
 # limitations under the License.
 """Tests for ord_schema.parquet."""
 
+import os
+import stat
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -385,6 +388,56 @@ def test_writer_publishes_atomically(tmp_path):
     assert len(entries) == 1
     writer.close()
     # After close: the destination exists and is the only file.
+    assert sorted(q.name for q in tmp_path.iterdir()) == ["ds.parquet"]
+
+
+def test_writer_publishes_with_the_umask_mode(tmp_path):
+    """The published file gets 0o666 masked by the umask, like open(path, "w")."""
+    path = tmp_path / "ds.parquet"
+    previous = os.umask(0o002)
+    try:
+        dataset.save_dataset(_make_dataset(n=2), path)
+    finally:
+        os.umask(previous)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o664
+
+
+def test_writer_keeps_an_existing_destinations_permissions(tmp_path):
+    path = tmp_path / "ds.parquet"
+    dataset.save_dataset(_make_dataset(n=2, name="old"), path)
+    path.chmod(0o604)
+    dataset.save_dataset(_make_dataset(n=2, name="new"), path)
+    assert dataset.load_dataset(path).name == "new"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o604
+
+
+def test_writer_keeps_the_temp_private_while_writing(tmp_path):
+    path = tmp_path / "ds.parquet"
+    writer = dataset.DatasetWriter(path, name="n", description="d", row_group_size=1)
+    writer.write(_make_reaction("ord-0000"))
+    (temp,) = tmp_path.iterdir()
+    assert temp.stat().st_size > 0
+    assert stat.S_IMODE(temp.stat().st_mode) == 0o600
+    writer.close()
+
+
+def test_writer_writes_through_a_symlinked_destination(tmp_path):
+    (tmp_path / "real").mkdir()
+    target = tmp_path / "real" / "ds.parquet"
+    link = tmp_path / "ds.parquet"
+    link.symlink_to(target)
+    dataset.save_dataset(_make_dataset(n=2), link)
+    assert link.is_symlink()
+    assert dataset.load_dataset(target).name == "test"
+    assert sorted(q.name for q in target.parent.iterdir()) == ["ds.parquet"]
+
+
+def test_writer_removes_temp_when_the_rename_fails(tmp_path):
+    path = tmp_path / "ds.parquet"
+    path.mkdir()
+    with pytest.raises(IsADirectoryError, match="Is a directory"):
+        dataset.save_dataset(_make_dataset(n=2), path)
+    assert path.is_dir()
     assert sorted(q.name for q in tmp_path.iterdir()) == ["ds.parquet"]
 
 

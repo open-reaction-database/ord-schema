@@ -33,7 +33,6 @@ import itertools
 import operator
 import os
 import pathlib
-import tempfile
 from collections.abc import Iterable, Iterator
 from types import TracebackType
 from typing import Self, overload
@@ -41,6 +40,7 @@ from typing import Self, overload
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from ord_schema import atomic_io
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
 SCHEMA_VERSION = "1"
@@ -109,18 +109,11 @@ class DatasetWriter:
         self._schema = _build_schema(
             name=name, description=description, dataset_id=dataset_id
         )
-        # Atomic publish: write to a sibling temp path with a unique random
-        # suffix (so concurrent writers do not collide), rename onto `path`
-        # on successful close, remove on exception. Same semantics as
-        # ``atomic_io.atomic_path``, inlined because the open/close lifecycle
-        # is split across __init__/close().
-        self._path = os.fspath(path)
-        parent = pathlib.Path(self._path).parent
-        basename = pathlib.Path(self._path).name
-        fd, self._tmp_path = tempfile.mkstemp(
-            dir=parent, prefix=basename + ".", suffix=".tmp"
-        )
-        os.close(fd)
+        # Atomic publish: write to a temp beside the destination, publish it
+        # onto `path` on successful close, remove it on exception. Same
+        # semantics as ``atomic_io.atomic_path``, inlined because the
+        # open/close lifecycle is split across __init__/close().
+        self._tmp_path, self._path = atomic_io.create_temp(path)
         try:
             self._writer = pq.ParquetWriter(
                 self._tmp_path, self._schema, compression=compression
@@ -157,11 +150,12 @@ class DatasetWriter:
     def close(self) -> None:
         """Flushes the final row group, closes the writer, and publishes the file.
 
-        On success the temp file is renamed onto the destination via
-        ``os.replace``. On any exception during flush or close (including
-        ``KeyboardInterrupt``) the temp is removed best-effort and the
-        destination is left untouched; the original error propagates and
-        any secondary close error is suppressed. Idempotent thereafter.
+        On success ``atomic_io.publish_temp`` renames the temp file onto the
+        destination via ``os.replace``. On any exception during flush, close,
+        or the rename (including ``KeyboardInterrupt``) the temp is removed
+        best-effort and the destination is left untouched; the original error
+        propagates and any secondary close error is suppressed. Idempotent
+        thereafter.
         """
         if self._closed:
             return
@@ -169,13 +163,13 @@ class DatasetWriter:
         try:
             self._flush()
             self._writer.close()
+            atomic_io.publish_temp(self._tmp_path, self._path)
         except BaseException:
             self._abort()
             raise
-        pathlib.Path(self._tmp_path).replace(self._path)
 
     def _abort(self) -> None:
-        """Closes the writer and removes the temp file, leaving no destination."""
+        """Closes the writer and removes the temp file; the destination is untouched."""
         # try/finally so the unlink still runs if writer.close raises a
         # BaseException (e.g., KeyboardInterrupt mid-close). The original
         # error is preserved through Python's exception chaining.
