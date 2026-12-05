@@ -136,12 +136,12 @@ tests = [
     "ord-schema[search,nl,huggingface,orm]",
     "pytest>=7.1.1",
     "pytest-cov>=3.0.0",
+    "pytest-postgresql>=11.0.0",
     # A test whose failure mode is a hang needs a bound, or a regression stops CI
     # rather than failing it; see test_a_cycle_is_refused_rather_than_walked_forever.
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.0.2",
     "ruff>=0.9.9",
-    "testing-postgresql>=1.3.0",
     "ty>=0.0.28",
 ]
 
