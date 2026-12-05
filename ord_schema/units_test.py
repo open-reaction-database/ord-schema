@@ -342,6 +342,24 @@ def test_resolver_init_rejects_duplicated_unit():
             ),
         ),
         (
+            reaction_pb2.Frequency(
+                value=1800, units=reaction_pb2.Frequency.RPM, precision=60
+            ),
+            "Hz",
+            reaction_pb2.Frequency(
+                value=30, units=reaction_pb2.Frequency.HERTZ, precision=1
+            ),
+        ),
+        (
+            reaction_pb2.Force(
+                value=2500, units=reaction_pb2.Force.MILLINEWTON, precision=100
+            ),
+            "N",
+            reaction_pb2.Force(
+                value=2.5, units=reaction_pb2.Force.NEWTON, precision=0.1
+            ),
+        ),
+        (
             reaction_pb2.Wavelength(
                 value=500, units=reaction_pb2.Wavelength.NANOMETER, precision=10
             ),

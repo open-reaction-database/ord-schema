@@ -155,6 +155,23 @@ _UNIT_SYNONYMS: dict[type[ord_schema.UnitMessage], dict[ProtoEnumMember, list[st
         reaction_pb2.FlowRate.MILLILITER_PER_SECOND: ["mL/s"],
         reaction_pb2.FlowRate.MICROLITER_PER_HOUR: ["μL/h", "µL/h", "uL/h"],
     },
+    reaction_pb2.Force: {
+        reaction_pb2.Force.NEWTON: ["N", "newton", "newtons"],
+        reaction_pb2.Force.MILLINEWTON: ["mN", "millinewton", "millinewtons"],
+    },
+    reaction_pb2.Frequency: {
+        reaction_pb2.Frequency.HERTZ: ["Hz", "hertz"],
+        reaction_pb2.Frequency.RPM: ["rpm", "rev/min", "revolutions/minute"],
+    },
+    # "g" is the gram, so standard gravity takes its subscripted symbols; "gE" is
+    # CMCCDB's spelling.
+    reaction_pb2.GravitationalAcceleration: {
+        reaction_pb2.GravitationalAcceleration.STANDARD_GRAVITATIONAL_ACCELERATION: [
+            "g0",
+            "gn",
+            "gE",
+        ],
+    },
 }
 
 _FORBIDDEN_UNITS = {
@@ -253,6 +270,17 @@ _UNIT_CONVERSIONS: dict[
         reaction_pb2.FlowRate.MILLILITER_PER_MINUTE: 1000,
         reaction_pb2.FlowRate.MILLILITER_PER_SECOND: 60000,
         reaction_pb2.FlowRate.MICROLITER_PER_HOUR: 1 / 60,
+    },
+    reaction_pb2.Force: {
+        reaction_pb2.Force.NEWTON: 1,
+        reaction_pb2.Force.MILLINEWTON: 0.001,
+    },
+    reaction_pb2.Frequency: {
+        reaction_pb2.Frequency.HERTZ: 1,
+        reaction_pb2.Frequency.RPM: 1 / 60,
+    },
+    reaction_pb2.GravitationalAcceleration: {
+        reaction_pb2.GravitationalAcceleration.STANDARD_GRAVITATIONAL_ACCELERATION: 1,
     },
 }
 
