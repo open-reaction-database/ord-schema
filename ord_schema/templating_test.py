@@ -258,7 +258,7 @@ def test_missing_values(tmp_path):
     template_string = template_string.replace("value: 5.6", "value: $mass$")
     # Build a spreadsheet and test for proper edits.
     filename = (tmp_path / "missing.csv").as_posix()
-    with pathlib.Path(filename).open("w") as f:
+    with pathlib.Path(filename).open("w", encoding="utf-8") as f:
         f.write("smiles,mass\n")
         f.write("CN,\n")  # Missing mass.
         f.write(",1.5\n")  # Missing SMILES.

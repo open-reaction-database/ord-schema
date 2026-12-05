@@ -298,7 +298,9 @@ def main() -> None:
     )
     _print(report)
     if args.output:
-        pathlib.Path(args.output).write_text(json.dumps(report, indent=1))
+        pathlib.Path(args.output).write_text(
+            json.dumps(report, indent=1), encoding="utf-8"
+        )
 
 
 if __name__ == "__main__":

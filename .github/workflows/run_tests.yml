@@ -33,13 +33,17 @@ permissions:
 jobs:
   test_ord_schema:
     strategy:
+      # A failure on one platform says nothing about the others, so it should not cancel them.
+      fail-fast: false
       matrix:
-        # Every Python version runs on Linux; macOS runners are a scarce shared queue, so macOS
-        # runs one.
+        # Every Python version runs on Linux; macOS and Windows runners are slower and macOS a
+        # scarce shared queue, so each runs one.
         os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         include:
           - os: macos-latest
+            python-version: "3.12"
+          - os: windows-latest
             python-version: "3.12"
     runs-on: ${{ matrix.os }}
     env:
@@ -54,9 +58,13 @@ jobs:
       # once its key hits exactly. Without a rotating component the entry would stay pinned to
       # the first build ever cached.
       - name: Compute weekly cache epoch
+        if: runner.os != 'Windows'
         id: cache-epoch
         run: echo "value=$(date -u +%Y-%V)" >> "$GITHUB_OUTPUT"
       - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        # Windows needs no PostgreSQL: the ORM tests skip themselves there (see
+        # ord_schema/orm/conftest.py). The same holds for the steps on either side of this one.
+        if: runner.os != 'Windows'
         with:
           # micromamba over conda: the environment and download caches are built into the
           # action -- keyed on a hash of this file plus the environment name and OS -- so there
@@ -70,6 +78,7 @@ jobs:
           cache-environment-key: conda-postgres-${{ steps.cache-epoch.outputs.value }}
           cache-downloads-key: conda-postgres-downloads-${{ steps.cache-epoch.outputs.value }}
       - name: Initialize the PostgreSQL data directory
+        if: runner.os != 'Windows'
         # -l activates the environment installed above (so initdb resolves); -eo pipefail
         # because a bare `shell:` string is used verbatim and would otherwise drop them.
         shell: bash -leo pipefail {0}

@@ -14,7 +14,6 @@
 """Tests for ord_schema.message_helpers."""
 
 import pathlib
-import tempfile
 from types import SimpleNamespace
 from typing import cast
 
@@ -696,12 +695,11 @@ class TestLoadAndSaveMessage:
         ]
 
     @pytest.mark.parametrize("suffix", _ROUND_TRIP_SUFFIXES)
-    def test_round_trip(self, suffix, messages):
-        for message in messages:
-            with tempfile.NamedTemporaryFile(suffix=suffix) as f:
-                message_helpers.save_message(message, f.name)
-                f.flush()
-                assert message == message_helpers.load_message(f.name, type(message))
+    def test_round_trip(self, suffix, messages, tmp_path):
+        for i, message in enumerate(messages):
+            filename = (tmp_path / f"message_{i}{suffix}").as_posix()
+            message_helpers.save_message(message, filename)
+            assert message == message_helpers.load_message(filename, type(message))
 
     @pytest.mark.parametrize("suffix", _ROUND_TRIP_SUFFIXES)
     def test_round_trip_path_input(self, suffix, messages, tmp_path):
@@ -730,32 +728,29 @@ class TestLoadAndSaveMessage:
         message_helpers.save_message(message, path)
         assert message == message_helpers.load_message(path, test_pb2.Scalar)
 
-    def test_bad_binary(self):
-        with tempfile.NamedTemporaryFile(suffix=".pb") as f:
-            message = test_pb2.RepeatedScalar(values=[1.2, 3.4])
-            f.write(message.SerializeToString())
-            f.flush()
-            # NOTE(kearnes): The decoder is not perfect; for example, it will
-            # not be able to distinguish from a message with the same tags and
-            # types (e.g. test_pb2.Scalar and test_pb2.RepeatedScalar).
-            with pytest.raises(ValueError, match="parsing"):
-                message_helpers.load_message(f.name, test_pb2.Nested)
+    def test_bad_binary(self, tmp_path):
+        path = tmp_path / "message.pb"
+        message = test_pb2.RepeatedScalar(values=[1.2, 3.4])
+        path.write_bytes(message.SerializeToString())
+        # NOTE(kearnes): The decoder is not perfect; for example, it will
+        # not be able to distinguish from a message with the same tags and
+        # types (e.g. test_pb2.Scalar and test_pb2.RepeatedScalar).
+        with pytest.raises(ValueError, match="parsing"):
+            message_helpers.load_message(path.as_posix(), test_pb2.Nested)
 
-    def test_bad_json(self):
-        with tempfile.NamedTemporaryFile(mode="w+", suffix=".json") as f:
-            message = test_pb2.RepeatedScalar(values=[1.2, 3.4])
-            f.write(json_format.MessageToJson(message))
-            f.flush()
-            with pytest.raises(ValueError, match='no field named "values"'):
-                message_helpers.load_message(f.name, test_pb2.Nested)
+    def test_bad_json(self, tmp_path):
+        path = tmp_path / "message.json"
+        message = test_pb2.RepeatedScalar(values=[1.2, 3.4])
+        path.write_text(json_format.MessageToJson(message), encoding="utf-8")
+        with pytest.raises(ValueError, match='no field named "values"'):
+            message_helpers.load_message(path.as_posix(), test_pb2.Nested)
 
-    def test_bad_pbtxt(self):
-        with tempfile.NamedTemporaryFile(mode="w+", suffix=".pbtxt") as f:
-            message = test_pb2.RepeatedScalar(values=[1.2, 3.4])
-            f.write(text_format.MessageToString(message))
-            f.flush()
-            with pytest.raises(ValueError, match='no field named "values"'):
-                message_helpers.load_message(f.name, test_pb2.Nested)
+    def test_bad_pbtxt(self, tmp_path):
+        path = tmp_path / "message.pbtxt"
+        message = test_pb2.RepeatedScalar(values=[1.2, 3.4])
+        path.write_text(text_format.MessageToString(message), encoding="utf-8")
+        with pytest.raises(ValueError, match='no field named "values"'):
+            message_helpers.load_message(path.as_posix(), test_pb2.Nested)
 
     def test_load_message_parquet_points_to_load_dataset(self):
         """load_message rejects a Parquet dataset and names the dataset-level loader."""

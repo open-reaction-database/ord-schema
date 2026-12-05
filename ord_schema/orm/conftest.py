@@ -30,6 +30,7 @@ its own cluster.
 import itertools
 import pathlib
 import re
+import sys
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -132,6 +133,11 @@ def _drop(postgres: Postgresql, name: str) -> None:
 @pytest.fixture(scope="session", name="postgres")
 def postgres_fixture() -> Iterator[Postgresql]:
     """The cluster every database in this session lives in."""
+    if sys.platform == "win32":
+        # testing.postgresql stops the server by sending it SIGINT, which
+        # Popen.send_signal refuses on Windows with a ValueError it does not catch, so
+        # the cluster outlives the session.
+        pytest.skip("testing.postgresql cannot stop its server on Windows")
     with Postgresql() as postgres:
         yield postgres
 
