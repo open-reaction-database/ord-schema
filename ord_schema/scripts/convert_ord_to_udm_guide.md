@@ -23,6 +23,8 @@ uv run python -m ord_schema.scripts.convert_ord_to_udm \
 | `--input FILE` | *(required)* | ORD Dataset: `.pb`, `.pb.gz`, `.pbtxt`, `.json`, or `.parquet` |
 | `--output FILE` | `<input stem>.xml` | Output path for the UDM file |
 
+The UDM schema requires at least one `REACTION` and one `MOLECULE`, so a dataset with no reactions, or with no compound UDM can hold, is an error.
+
 ---
 
 ## Mapping
@@ -76,7 +78,7 @@ Reading the UDM file back with convert_udm_to_ord does not restore these fields:
   ...
 ```
 
-`dataset_to_udm` returns the same counts as `UdmDocument.dropped`. Repeated fields and map entries are named without an index or key. `inputs (grouping)` counts reactions with more than one input. Dataset fields other than the name and a `LEGAL/DOI` description, such as `dataset_id`, are named in a separate warning.
+`dataset_to_udm` returns the same counts as `UdmDocument.dropped`. Repeated fields and map entries are named without an index or key. `inputs (grouping)` counts reactions whose inputs are anything but one input keyed `combined`. Dataset fields other than the name and a `LEGAL/DOI` description, such as `dataset_id`, are named in a separate warning.
 
 Most of what the report lists falls into these groups:
 
@@ -84,7 +86,7 @@ Most of what the report lists falls into these groups:
 - **Compound identifiers.** Import reads a readable `MOLSTRUCTURE` as one `MOLBLOCK` identifier, so every other structural identifier, such as a SMILES, is reported. A name or CAS number is written beside a structure for other readers, but import reads it back only when there is no structure; an `IUPAC_NAME` or CAS number read back that way becomes a `NAME`. A compound with no structure, name, or CAS number UDM can hold is not written, since import would drop it.
 - **Amounts.** UDM gives only a `REACTANT` a `SAMPLE_MASS`, so the masses of other roles are reported. Precision has no place in an amount. UDM has no spelling for `KPSI`.
 - **Reaction identifiers.** A `REACTION` holds one `RXNSTRUCTURE`, so only the first by the order above is written. Import does not read `REACTION/@ID`, so `reaction_id` is always reported.
-- **Provenance.** UDM dates are `xs:date`: a time with a time of day is written as its date and reported. Only the last `record_modified` event is written. Import fills the scientist into `record_created.person`, so a record creator who is not the experimenter is reported, as is any username, ORCID iD, or organization other than a shared `LEGAL/PRODUCER`.
+- **Provenance.** UDM dates are `xs:date`: a value with a time of day is written as its date and reported. Only the last `record_modified` event is written. Import fills the scientist into `record_created.person`, so a record creator who is not the experimenter is reported, as is any username, ORCID iD, or organization other than a shared `LEGAL/PRODUCER`.
 - **Outcomes.** Only the first outcome is written, with its products and each product's first yield. Analyses, other measurements, and other outcomes are reported.
 - **Elements UDM 6.0.0 lacks.** Vessels, workups, flow, illumination, electrochemistry, temperature and pressure control, stirring methods, and `conditions.details` have no element. A stirring rate reads back as a `CUSTOM` method with details `<rpm> rpm`.
 - **Text.** Import strips surrounding whitespace from every element but `MOLSTRUCTURE` and `RXNSTRUCTURE`, and XML 1.0 cannot hold some control characters. Text that would come back different is written when it can be, and reported. `CR` and `CRLF` line breaks come back as `LF`.

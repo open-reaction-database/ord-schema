@@ -223,12 +223,12 @@ def _subtract(message: ord_schema.Message, remaining: ord_schema.Message) -> Non
 
 
 def _is_empty(message: ord_schema.Message) -> bool:
-    """Whether a message sets no scalar field at any depth."""
+    """Returns whether a message sets no scalar field at any depth."""
     return not any(message_helpers.set_field_paths(message))
 
 
 def _contains(expected: ord_schema.Message, actual: ord_schema.Message) -> bool:
-    """Whether ``actual`` holds every scalar field ``expected`` sets.
+    """Returns whether ``actual`` holds every scalar field ``expected`` sets.
 
     Repeated elements match distinct elements in any order, since import groups
     components by role. Map entries match any entry, since import merges inputs.
@@ -548,6 +548,8 @@ def test_reaction_ids_follow_the_udm_pattern():
         reaction_pb2.Reaction(reaction_id="reaction-1"),
         reaction_pb2.Reaction(),
     ]
+    # UDM requires at least one MOLECULE.
+    reactions[0].MergeFrom(_doi_reaction("10.1000/xyz"))
     document = convert_ord_to_udm.reactions_to_udm(reactions)
     root = ET.fromstring(document.xml)  # noqa: S314  (parses the exporter's own output)
     assert [element.get("ID") for element in root.iter("REACTION")] == [
@@ -710,13 +712,37 @@ def test_compound_without_udm_identifiers_is_skipped():
     assert document.dropped["inputs.components.reaction_role"] == 1
 
 
-def test_input_grouping_is_reported():
-    reaction = _doi_reaction("10.1000/xyz")
-    reaction.inputs["second"].components.add(
-        reaction_role=reaction_pb2.ReactionRole.SOLVENT
+def test_no_reactions_is_an_error():
+    with pytest.raises(ValueError, match=r"^UDM requires at least one reaction$"):
+        convert_ord_to_udm.dataset_to_udm(dataset_pb2.Dataset(name="empty"))
+
+
+def test_no_molecules_is_an_error():
+    reaction = reaction_pb2.Reaction()
+    reaction.identifiers.add(type="REACTION_SMILES", value="CC>>CC")
+    reaction.inputs["combined"].components.add(
+        reaction_role=reaction_pb2.ReactionRole.WORKUP
     ).identifiers.add(type="NAME", value="water")
+    with pytest.raises(ValueError, match=r"^UDM requires at least one MOLECULE"):
+        convert_ord_to_udm.reactions_to_udm([reaction])
+
+
+@pytest.mark.parametrize(
+    ("keys", "reported"),
+    [
+        (("combined",), False),
+        (("amine",), True),
+        (("combined", "second"), True),
+    ],
+)
+def test_input_grouping_is_reported(keys, reported):
+    reaction = reaction_pb2.Reaction()
+    for key in keys:
+        reaction.inputs[key].components.add(
+            reaction_role=reaction_pb2.ReactionRole.REACTANT
+        ).identifiers.add(type="NAME", value=key)
     document = convert_ord_to_udm.reactions_to_udm([reaction])
-    assert document.dropped[convert_ord_to_udm.INPUT_GROUPING] == 1
+    assert (convert_ord_to_udm.INPUT_GROUPING in document.dropped) is reported
 
 
 # ---------------------------------------------------------------------------

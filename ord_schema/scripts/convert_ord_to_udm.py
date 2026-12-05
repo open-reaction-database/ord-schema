@@ -167,7 +167,10 @@ _LEADING_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})[T ]")
 # Characters XML 1.0 cannot hold.
 _XML_ILLEGAL = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
-# Report entry for a reaction whose inputs convert_udm_to_ord merges into one.
+# convert_udm_to_ord puts every component into one input under this key.
+_INPUT_KEY = "combined"
+# Report entry for a reaction whose inputs import does not give back as grouped and
+# named.
 INPUT_GROUPING = "inputs (grouping)"
 
 
@@ -181,8 +184,8 @@ class UdmDocument:
             read back as, such as ``setup.vessel.type``: fields UDM has no element
             for, and fields whose element reads back as something else or not at
             all. Repeated fields and map entries are named without an index or key.
-            ``INPUT_GROUPING`` counts reactions with more than one input, which
-            import merges into one.
+            ``INPUT_GROUPING`` counts reactions whose inputs are not one input
+            keyed ``combined``, the one input import puts every component in.
     """
 
     xml: str
@@ -285,6 +288,10 @@ def write_udm(
     Returns:
         The number of reactions that held each field path the file does not read
         back as; see :class:`UdmDocument`.
+
+    Raises:
+        ValueError: If there are no reactions, or no compound UDM can hold; the UDM
+            schema requires at least one REACTION and one MOLECULE.
     """
     document = dataset_to_udm(dataset)
     pathlib.Path(filename).write_text(document.xml, encoding="utf-8")
@@ -305,6 +312,10 @@ def dataset_to_udm(dataset: dataset_pb2.Dataset) -> UdmDocument:
     Returns:
         The document, with the reaction fields it could not hold counted in
         ``dropped``.
+
+    Raises:
+        ValueError: If there are no reactions, or no compound UDM can hold; the UDM
+            schema requires at least one REACTION and one MOLECULE.
     """
     legal_doi = _legal_doi(dataset)
     title = _text(dataset.name) or ""
@@ -336,6 +347,10 @@ def reactions_to_udm(
 
     Returns:
         The document, with the fields it could not hold counted in ``dropped``.
+
+    Raises:
+        ValueError: If there are no reactions, or no compound UDM can hold; the UDM
+            schema requires at least one REACTION and one MOLECULE.
     """
     return _udm_document(reactions, title=_text(title) or "", legal_doi="")
 
@@ -352,8 +367,14 @@ def _udm_document(
 
     Returns:
         The document and its report.
+
+    Raises:
+        ValueError: If there are no reactions, or no compound UDM can hold; the UDM
+            schema requires at least one REACTION and one MOLECULE.
     """
     reactions = list(reactions)
+    if not reactions:
+        raise ValueError("UDM requires at least one reaction")
     document = _Document(producer=_producer(reactions), legal_doi=legal_doi)
     reaction_elements = []
     dropped: collections.Counter[str] = collections.Counter()
@@ -362,8 +383,13 @@ def _udm_document(
         remaining.CopyFrom(reaction)
         reaction_elements.append(_reaction_element(remaining, document))
         dropped.update(set(message_helpers.set_field_paths(remaining)))
-        if len(reaction.inputs) > 1:
+        if reaction.inputs and list(reaction.inputs) != [_INPUT_KEY]:
             dropped[INPUT_GROUPING] += 1
+    if not document.molecules:
+        raise ValueError(
+            "UDM requires at least one MOLECULE, and no compound in these reactions has"
+            " a structure, name, or CAS number UDM can hold"
+        )
     timestamp = datetime.datetime.now(tz=datetime.UTC).replace(microsecond=0)
     root = ET.Element(
         "UDM", DATABASE="ORD", SEQUENCE="1", TIMESTAMP=timestamp.isoformat()
@@ -491,7 +517,7 @@ def _reaction_element(
 
 
 def _newlines(text: str) -> str:
-    """Returns text with the line feeds an XML parser reads its line breaks as."""
+    """Returns text with CR and CRLF line breaks as LF, as an XML parser reads them."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
