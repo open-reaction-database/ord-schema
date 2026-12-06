@@ -4,6 +4,8 @@
 
 Each UDM `<VARIATION>` element becomes one ORD `Reaction`.
 
+To write an ORD `Dataset` back out as UDM, see [`convert_ord_to_udm_guide.md`](convert_ord_to_udm_guide.md).
+
 ---
 
 ## Requirements
@@ -17,7 +19,7 @@ uv sync
 ## Basic usage
 
 ```bash
-uv run python -m ord_schema.scripts.convert_udm_to_ord \
+uv run python -m ord_schema.convert.scripts.convert_udm_to_ord \
     --input my_reactions.xml \
     --output my_dataset.pbtxt
 ```
@@ -61,7 +63,7 @@ Dataset packaging flags and reaction-provenance flags behave differently when bo
 **Convert and validate:**
 
 ```bash
-uv run python -m ord_schema.scripts.convert_udm_to_ord \
+uv run python -m ord_schema.convert.scripts.convert_udm_to_ord \
     --input screen.xml \
     --output screen.pbtxt
 ```
@@ -69,7 +71,7 @@ uv run python -m ord_schema.scripts.convert_udm_to_ord \
 **Fill depositor provenance when UDM has no SCIENTIST / CREATION_DATE (e.g. SURF exports):**
 
 ```bash
-uv run python -m ord_schema.scripts.convert_udm_to_ord \
+uv run python -m ord_schema.convert.scripts.convert_udm_to_ord \
     --input surf_export.xml \
     --output surf_export.pbtxt \
     --name "SURF export" \
@@ -83,12 +85,12 @@ uv run python -m ord_schema.scripts.convert_udm_to_ord \
 
 SURF files often nest chemistry under `VARIATION/SECTION` and write amounts as `0.3000 mmol`; the converter handles both. Empty `<LEGAL />` still needs `--name` / `--description` for ORD dataset validation.
 
-`ord_schema/scripts/testdata/sample_udm.xml` is a small synthetic UDM file you can convert locally. This repository does not ship a real SURF export or an example from the UDM project. For those, use [alexarnimueller/surf](https://github.com/alexarnimueller/surf) or [PistoiaAlliance/UDM](https://github.com/PistoiaAlliance/UDM). Cite SURF as Nippa, Mueller, Atz, Konrad, Grether, Martin & Schneider (2023), "Simple User-Friendly Reaction Format," ChemRxiv, <https://doi.org/10.26434/chemrxiv-2023-nfq7h>.
+`ord_schema/convert/scripts/testdata/sample_udm.xml` is a small synthetic UDM file you can convert locally. `ord_schema/convert/scripts/testdata/surf/` holds rows of two published SURF files with their UDM exports. For full examples, use [alexarnimueller/surf](https://github.com/alexarnimueller/surf) or [PistoiaAlliance/UDM](https://github.com/PistoiaAlliance/UDM). A SURF file can also be read directly, without the UDM export; see the [SURF guide](convert_surf_guide.md). Cite SURF as Nippa, Mueller, Atz, Konrad, Grether, Martin & Schneider (2023), "Simple User-Friendly Reaction Format," ChemRxiv, <https://doi.org/10.26434/chemrxiv-2023-nfq7h>.
 
 **Convert without validation (faster, for drafts):**
 
 ```bash
-uv run python -m ord_schema.scripts.convert_udm_to_ord \
+uv run python -m ord_schema.convert.scripts.convert_udm_to_ord \
     --input screen.xml \
     --output screen.pbtxt \
     --no-validate
@@ -97,7 +99,7 @@ uv run python -m ord_schema.scripts.convert_udm_to_ord \
 **Override dataset name and write binary format:**
 
 ```bash
-uv run python -m ord_schema.scripts.convert_udm_to_ord \
+uv run python -m ord_schema.convert.scripts.convert_udm_to_ord \
     --input screen.xml \
     --output screen.pb \
     --name "Suzuki Screen 2024-Q1" \
@@ -109,7 +111,7 @@ uv run python -m ord_schema.scripts.convert_udm_to_ord \
 ```bash
 mkdir -p ord_out
 for f in udm_exports/*.xml; do
-    uv run python -m ord_schema.scripts.convert_udm_to_ord \
+    uv run python -m ord_schema.convert.scripts.convert_udm_to_ord \
         --input "$f" \
         --output "ord_out/$(basename "${f%.xml}").pbtxt" \
         --no-validate
@@ -221,6 +223,8 @@ Converter and RDKit may print warnings during conversion. Most do **not** stop t
 | `Molecule ... not found in MOLECULES lookup; recording ... as NAME.` | Converter | `MOL_ID` has no matching `<MOLECULE>`; the block's `NAME` or the ID is kept | No — fix dangling references |
 | `Molecule ... not found in MOLECULES lookup; skipping.` | Converter | A role block with no `MOL_ID` and no `NAME` | No — the compound is dropped |
 | `MOLSTRUCTURE for ... is not a readable MolBlock; recording NAME instead.` | Converter | RDKit cannot read the structure (often after `H+` / valence / counts-line errors above) | Often yes for conversion; **structure is lost**, molecule `@ID` or name kept as `NAME`. Same mol ID may warn many times if reused across reactions |
+| `MOLSTRUCTURE for ... has no molfile entry; recording NAME instead.` | Converter | `<MOLSTRUCTURE>` repeats, and none of its entries is in `molfile` (or `mol`) format | Review — **structure is lost**; a SMILES or InChI entry is not mapped |
+| `Multiple SCIENTIST elements found under VARIATION; using the first.` | Converter | The variation lists several scientists; ORD has one experimenter | Usually yes; the other scientists are not recorded |
 | `Unsupported TEMPERATURE unit ...; skipping setpoint.` | Converter | Unit spelling not resolved by `ord_schema.units` for a `Temperature` message | Review — value may remain in `conditions.details` |
 | `Unsupported reaction TIME unit ...; skipping reaction time.` | Converter | Unit spelling not resolved by `ord_schema.units` for a `Time` message | Review — value may remain in `conditions.details` (same as unsupported temperature units) |
 

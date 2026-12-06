@@ -161,6 +161,12 @@ _FORBIDDEN_UNITS = {
     "m": "ambiguous between meter and minute",
 }
 
+# Typeset text, and text extracted from PDFs, often has a minus sign (U+2212), an en
+# dash (U+2013), or an em dash (U+2014) where a hyphen is meant. The resolver's pattern
+# matches none of them, so reading each as a hyphen only admits strings the pattern
+# would otherwise reject.
+_HYPHEN_TRANSLATION = str.maketrans(dict.fromkeys("\u2212\u2013\u2014", "-"))
+
 # Temperature conversions to and from Celsius, used as an intermediate when
 # converting between temperature units.
 _TO_CELSIUS = {
@@ -305,12 +311,16 @@ class UnitResolver:
                     if string_unit in self._resolver:
                         raise KeyError(f"duplicated unit: {string_unit}")
                     self._resolver[string_unit] = (message, unit)
-        # Values must have zero or one decimal point. Whitespace between the
-        # value and the unit is optional. Units may contain "/", "^", and "⁻"
-        # ("mL/min", "1/cm", "cm^-1", "cm⁻¹") and may end in "-1" ("cm-1").
-        # Other hyphens are permitted only in the numeric part, as in "1-2 h".
+        # Values must have zero or one decimal point, which may lead (".5"), and
+        # may carry an exponent with or without a sign ("1e07", "1e-05", and
+        # "1e+07", which is how format_message writes large values). Whitespace
+        # between the value and the unit is optional. Units may contain "/", "^",
+        # and "⁻" ("mL/min", "1/cm", "cm^-1", "cm⁻¹") and may end in "-1"
+        # ("cm-1"). Other hyphens are permitted only in the numeric part, as in
+        # "1-2 h".
+        number = r"-?(?:\d+\.?\d*|\.\d+)"
         self._pattern = re.compile(
-            r"(-?\d+\.?\d*(?:[eE]-?\d+)?)(?:[-±](-?\d+\.?\d*))?"
+            rf"({number}(?:[eE][+-]?\d+)?)(?:[-±]({number}))?"
             r"\s*([\w\sμ°/^⁻]+(?:-1)?)\.?"
         )
 
@@ -319,7 +329,8 @@ class UnitResolver:
 
         Args:
             string: The string to parse; must contain a numeric value and a
-                string unit. For example: "1.25 h".
+                string unit. For example: "1.25 h". Minus signs, en dashes, and
+                em dashes read as hyphens.
             allow_range: If True, ranges like "1-2 h" can be provided and the
                 average value will be reported along with the standard
                 deviation.
@@ -333,7 +344,7 @@ class UnitResolver:
             KeyError: if the unit is unrecognized or forbidden.
         """
         # NOTE(kearnes): Use fullmatch() to catch cases with multiple matches.
-        match = self._pattern.fullmatch(string.strip().replace("−", "-"))
+        match = self._pattern.fullmatch(string.strip().translate(_HYPHEN_TRANSLATION))
         if not match:
             raise ValueError(f"string does not contain a value with units: {string}")
         value, range_value, string_unit = match.groups()

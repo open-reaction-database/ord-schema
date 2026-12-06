@@ -14,8 +14,13 @@
 
 """Tests for ord_schema.orm.loading."""
 
+import contextlib
 import logging
 import pathlib
+import re
+from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 
 import pytest
 from sqlalchemy import select, text
@@ -29,6 +34,43 @@ from ord_schema.proto import dataset_pb2, reaction_pb2
 _PBTXT_FIXTURE = str(
     pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt"
 )
+
+# The n_jobs every pooled test here passes.
+_POOL_SIZE = 2
+
+
+@pytest.fixture(name="pooled")
+def pooled_fixture(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Runs every worker pool ``load_datasets`` starts during the test on one pool.
+
+    ``_run_parallel`` starts a pool per phase, and a sharded load runs several. Where
+    workers are spawned rather than forked (macOS, Windows, and Linux from Python
+    3.14), each one imports ``ord_schema.orm.loading`` and its dependencies before it
+    runs anything, so that cost is paid per phase. Borrowing one pool pays it once per
+    test. Each phase still submits its own futures and waits on all of them before the
+    next, so the barriers between phases are the ones a fresh pool would give.
+
+    The pool shuts down with the test, so no worker carries one test's state, or a
+    crash, into the next.
+
+    Args:
+        monkeypatch: Swaps the pool class ``_run_parallel`` instantiates.
+
+    Yields:
+        Nothing; the pool is in place until the test ends.
+    """
+    with ProcessPoolExecutor(_POOL_SIZE) as pool:
+
+        def borrow(
+            n_jobs: int,
+        ) -> contextlib.AbstractContextManager[ProcessPoolExecutor]:
+            if n_jobs != _POOL_SIZE:
+                raise ValueError(f"pooled tests pass n_jobs={_POOL_SIZE}, not {n_jobs}")
+            # A null context, so leaving a phase does not shut the pool down.
+            return contextlib.nullcontext(pool)
+
+        monkeypatch.setattr(loading, "ProcessPoolExecutor", borrow)
+        yield
 
 
 def _write_parquet_dataset(
@@ -112,6 +154,7 @@ def test_parquet_copy_ingest_matches_orm(prepared_database, tmp_path):
         assert result["copy"][table] == result["orm"][table], table
 
 
+@pytest.mark.usefixtures("pooled")
 def test_parquet_sharded_ingest_matches_single_process(prepared_database, tmp_path):
     """Row-group-sharded ingest (n_jobs>1) yields the same content as single-process.
 
@@ -123,13 +166,14 @@ def test_parquet_sharded_ingest_matches_single_process(prepared_database, tmp_pa
     view = parquet.DatasetView(parquet_path)
     assert view.num_row_groups > 1  # Sharding is actually exercised.
     result: dict[str, dict[str, tuple[int, str | None]]] = {}
-    for label, n_jobs in (("sharded", 2), ("single", 1)):
+    for label, n_jobs in (("sharded", _POOL_SIZE), ("single", 1)):
         engine, url = prepared_database()
         loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=n_jobs)
         result[label] = _content_digests(engine)
     assert result["sharded"] == result["single"]
 
 
+@pytest.mark.usefixtures("pooled")
 def test_parquet_sharded_ingest_skip_and_overwrite(prepared_database, tmp_path):
     """Sharded path skips unchanged, rejects changed, and reloads on overwrite."""
     parquet_path, dataset = _write_parquet_dataset(tmp_path, row_group_size=10)
@@ -140,33 +184,35 @@ def test_parquet_sharded_ingest_skip_and_overwrite(prepared_database, tmp_path):
         with Session(engine) as session:
             return session.query(Mappers.Reaction).count()
 
-    loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=2)
+    loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=_POOL_SIZE)
     assert reaction_count() == expected_count
     # An unchanged re-ingest is skipped on the matching md5, not loaded again.
-    loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=2)
+    loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=_POOL_SIZE)
     assert reaction_count() == expected_count
     # Changed content without overwrite fails and leaves the original intact.
     dataset.reactions[0].outcomes[0].conversion.value = 999.0
     parquet.save_dataset(dataset, parquet_path, row_group_size=10)
-    with pytest.raises(RuntimeError):
-        loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=2)
+    with pytest.raises(RuntimeError, match=re.escape(parquet_path)):
+        loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=_POOL_SIZE)
     assert reaction_count() == expected_count
     # With overwrite the dataset is deleted and reloaded, still a single copy.
     loading.load_datasets(
-        parquet_path, url, stages=["ingest"], n_jobs=2, overwrite=True
+        parquet_path, url, stages=["ingest"], n_jobs=_POOL_SIZE, overwrite=True
     )
     assert reaction_count() == expected_count
 
 
+@pytest.mark.usefixtures("pooled")
 def test_load_datasets_parquet_parallel(prepared_engine, tmp_path):
     """End-to-end n_jobs>1: sharded ingest then parallel derived stage populate both."""
     parquet_path, dataset = _write_parquet_dataset(tmp_path, row_group_size=10)
-    loading.load_datasets(parquet_path, str(prepared_engine.url), n_jobs=2)
+    loading.load_datasets(parquet_path, str(prepared_engine.url), n_jobs=_POOL_SIZE)
     with Session(prepared_engine) as session:
         assert session.query(Mappers.Reaction).count() == len(dataset.reactions)
     assert _derived_counts(prepared_engine)["reaction_smiles"] > 0
 
 
+@pytest.mark.usefixtures("pooled")
 def test_derived_stage_shards_smiles_and_rdkit(prepared_engine, tmp_path, monkeypatch):
     """With a small shard size, the derived stage fans SMILES and RDKit into shards.
 
@@ -177,7 +223,7 @@ def test_derived_stage_shards_smiles_and_rdkit(prepared_engine, tmp_path, monkey
     """
     monkeypatch.setattr("ord_schema.orm.loading._DERIVE_SHARD_SIZE", 10)
     parquet_path, dataset = _write_parquet_dataset(tmp_path, row_group_size=10)
-    loading.load_datasets(parquet_path, str(prepared_engine.url), n_jobs=2)
+    loading.load_datasets(parquet_path, str(prepared_engine.url), n_jobs=_POOL_SIZE)
     with Session(prepared_engine) as session:
         assert session.query(Mappers.Reaction).count() == len(dataset.reactions)
         assert _derived_counts(prepared_engine)["reaction_smiles"] > 0
@@ -196,6 +242,7 @@ def test_derived_stage_shards_smiles_and_rdkit(prepared_engine, tmp_path, monkey
         )
 
 
+@pytest.mark.usefixtures("pooled")
 def test_parquet_sharded_ingest_recovers_from_partial_load(prepared_database, tmp_path):
     """A crashed shard (dataset row + some reactions, no marker) is cleanly redone.
 
@@ -219,39 +266,50 @@ def test_parquet_sharded_ingest_recovers_from_partial_load(prepared_database, tm
         partial = session.query(Mappers.Reaction).count()
         assert 0 < partial < len(dataset.reactions)
     # A fresh run wipes the orphaned rows and reloads to completion, marker and all.
-    loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=2)
+    loading.load_datasets(parquet_path, url, stages=["ingest"], n_jobs=_POOL_SIZE)
     with Session(engine) as session:
         assert database.get_dataset_md5(dataset.dataset_id, session) is not None
         assert session.query(Mappers.Reaction).count() == len(dataset.reactions)
 
 
-def test_load_datasets(prepared_engine):
-    loading.load_datasets(_PBTXT_FIXTURE, str(prepared_engine.url))
+def test_load_datasets(prepared_engine, tmp_path):
+    parquet_path, _ = _write_parquet_dataset(tmp_path)
+    loading.load_datasets(parquet_path, str(prepared_engine.url))
     with Session(prepared_engine) as session:
         assert session.query(Mappers.Reaction).count() > 0
     assert _derived_counts(prepared_engine)["reaction_smiles"] > 0
 
 
-@pytest.mark.parametrize("n_jobs", [1, 2])
-@pytest.mark.parametrize("first", ["pb", "parquet"])
-def test_ingest_md5_is_format_independent(prepared_database, tmp_path, first, n_jobs):
-    """A dataset loaded in one format is unchanged when loaded in the other.
+@pytest.mark.parametrize(
+    "load",
+    [
+        loading.dataset_id_for_file,
+        partial(loading.ingest_dataset, dsn="postgresql://", overwrite=False),
+    ],
+    ids=["dataset_id_for_file", "ingest_dataset"],
+)
+def test_non_parquet_file_is_rejected(load):
+    """A non-Parquet file is refused with a pointer to the converter."""
+    with pytest.raises(ValueError, match=r"pb_to_parquet_dataset\.py"):
+        load(_PBTXT_FIXTURE)
 
-    The second load runs without overwrite, so a differing md5 would fail it.
+
+@pytest.mark.parametrize("n_jobs", [1, 2])
+@pytest.mark.parametrize("stages", [["ingest"], ["derived"], ["ingest", "derived"]])
+def test_load_datasets_rejects_non_parquet(tmp_path, stages, n_jobs):
+    """A pattern matching any non-Parquet file fails before touching the database.
+
+    The DSN names no database, so reaching the database would fail differently.
     """
-    parquet_path, dataset = _write_parquet_dataset(tmp_path)
-    pb_path = (tmp_path / "dataset.pb.gz").as_posix()
-    message_helpers.save_message(dataset, pb_path)
-    paths = {"pb": pb_path, "parquet": parquet_path}
-    second = "parquet" if first == "pb" else "pb"
-    engine, url = prepared_database()
-    loading.load_datasets(paths[first], url, stages=["ingest"], n_jobs=n_jobs)
-    loading.load_datasets(paths[second], url, stages=["ingest"], n_jobs=n_jobs)
-    with Session(engine) as session:
-        assert database.get_dataset_md5(dataset.dataset_id, session) == (
-            parquet.DatasetView(parquet_path).md5()
+    _, dataset = _write_parquet_dataset(tmp_path)
+    message_helpers.save_message(dataset, (tmp_path / "dataset.pb.gz").as_posix())
+    with pytest.raises(ValueError, match=r"dataset\.pb\.gz.*pb_to_parquet_dataset\.py"):
+        loading.load_datasets(
+            (tmp_path / "dataset.*").as_posix(),
+            "postgresql://",
+            stages=stages,
+            n_jobs=n_jobs,
         )
-        assert session.query(Mappers.Reaction).count() == len(dataset.reactions)
 
 
 def test_load_datasets_parquet(prepared_engine, tmp_path):
@@ -306,16 +364,16 @@ def test_load_datasets_parquet_rejects_changed_without_overwrite(
     loading.load_datasets(parquet_path, str(prepared_engine.url))
     dataset.reactions[0].outcomes[0].conversion.value = 999.0
     parquet.save_dataset(dataset, parquet_path)
-    with pytest.raises(
-        RuntimeError
-    ):  # load_datasets collects per-future failures and raises in aggregate.
+    # load_datasets collects per-future failures and raises in aggregate.
+    with pytest.raises(RuntimeError, match=re.escape(parquet_path)):
         loading.load_datasets(parquet_path, str(prepared_engine.url))
 
 
-def test_stages_ingest_then_derived(prepared_engine):
+def test_stages_ingest_then_derived(prepared_engine, tmp_path):
     """Ingest stage writes ord.*/public.*; derived stage backfills derived rows."""
+    parquet_path, _ = _write_parquet_dataset(tmp_path)
     url = str(prepared_engine.url)
-    loading.load_datasets(_PBTXT_FIXTURE, url, stages=["ingest"])
+    loading.load_datasets(parquet_path, url, stages=["ingest"])
     with Session(prepared_engine) as session:
         assert session.query(Mappers.Reaction).count() > 0
     assert _derived_counts(prepared_engine) == {
@@ -323,7 +381,7 @@ def test_stages_ingest_then_derived(prepared_engine):
         "compound_smiles": 0,
         "product_compound_smiles": 0,
     }
-    loading.load_datasets(_PBTXT_FIXTURE, url, stages=["derived"])
+    loading.load_datasets(parquet_path, url, stages=["derived"])
     assert _derived_counts(prepared_engine)["reaction_smiles"] > 0
     with Session(prepared_engine) as session:
         assert (
@@ -337,7 +395,9 @@ def test_unknown_stage_raises():
         loading.load_datasets(_PBTXT_FIXTURE, "postgresql://", stages=["bogus"])
 
 
-def test_prune_rdkit_runs_after_a_successful_load(prepared_engine, monkeypatch):
+def test_prune_rdkit_runs_after_a_successful_load(
+    prepared_engine, tmp_path, monkeypatch
+):
     """The prune runs once the RDKit pass has linked everything.
 
     Ordering is the whole safety property: _update_rdkit_mols inserts structures that
@@ -359,7 +419,8 @@ def test_prune_rdkit_runs_after_a_successful_load(prepared_engine, monkeypatch):
         return real(session)
 
     monkeypatch.setattr(loading.database, "delete_orphaned_rdkit_structures", _spy)
-    loading.load_datasets(_PBTXT_FIXTURE, str(prepared_engine.url), prune_rdkit=True)
+    parquet_path, _ = _write_parquet_dataset(tmp_path)
+    loading.load_datasets(parquet_path, str(prepared_engine.url), prune_rdkit=True)
     assert len(calls) == 1
     # Every derivable row was linked before the prune looked; the residue RDKit cannot
     # parse ([Ti+5] and friends) never gets a link, so this is not asserted at zero.
@@ -367,7 +428,7 @@ def test_prune_rdkit_runs_after_a_successful_load(prepared_engine, monkeypatch):
 
 
 def test_prune_rdkit_is_skipped_when_a_dataset_fails(
-    prepared_engine, monkeypatch, caplog
+    prepared_engine, tmp_path, monkeypatch, caplog
 ):
     """A failed pass leaves live rows looking orphaned, so the prune must not run."""
     called = []
@@ -381,25 +442,25 @@ def test_prune_rdkit_is_skipped_when_a_dataset_fails(
         raise RuntimeError("RDKit pass failed")
 
     monkeypatch.setattr(loading, "add_rdkit", _boom)
+    parquet_path, dataset = _write_parquet_dataset(tmp_path)
     with (
         caplog.at_level(logging.WARNING, logger="ord_schema.orm.loading"),
-        pytest.raises(RuntimeError),
+        pytest.raises(RuntimeError, match=dataset.dataset_id),
     ):
-        loading.load_datasets(
-            _PBTXT_FIXTURE, str(prepared_engine.url), prune_rdkit=True
-        )
+        loading.load_datasets(parquet_path, str(prepared_engine.url), prune_rdkit=True)
     assert not called
     # Skipped by the gate, not merely unreached: without this the test would pass if the
     # failure short-circuited before the prune was ever considered.
     assert "Skipping the RDKit prune" in caplog.text
 
 
-def test_prune_rdkit_is_off_by_default(prepared_engine, monkeypatch):
+def test_prune_rdkit_is_off_by_default(prepared_engine, tmp_path, monkeypatch):
     called = []
     monkeypatch.setattr(
         loading.database,
         "delete_orphaned_rdkit_structures",
         lambda session: called.append(session) or (0, 0),
     )
-    loading.load_datasets(_PBTXT_FIXTURE, str(prepared_engine.url))
+    parquet_path, _ = _write_parquet_dataset(tmp_path)
+    loading.load_datasets(parquet_path, str(prepared_engine.url))
     assert not called

@@ -97,12 +97,16 @@ table.
   direct lookup into its RDKit object), while `rdkit.*` is deduplicated by SMILES because the parsed structures and
   fingerprints are expensive to recompute and store — i.e. deduplicate where the payload is expensive, store per-entity
   where it is cheap.
-- Partial indexes over not-yet-linked rows (`reaction_smiles_unlinked_index`, `compound_smiles_unlinked_index`, and
-  `product_compound_smiles_unlinked_index`, on the `derived` SMILES tables) keep incremental RDKit linking fast. They
-  index only the rows whose `rdkit_*_id` is still `NULL`, so the repeated "which of this dataset's rows still need
-  linking?" queries stay proportional to the in-flight backlog rather than the full table. `prepare_database` creates
-  them on new databases; see [Adding the partial indexes to an existing database](#adding-the-partial-indexes-to-an-existing-database)
-  to backfill them on an older one.
+- Each `derived` SMILES row records the SMILES its RDKit link was made from (`linked_reaction_smiles` or
+  `linked_smiles`). A row is *pending a link* when that differs from its SMILES: it was never linked, or a rederive has
+  changed its SMILES since. A rederive leaves the old link in place, so the row stays findable under its old structure
+  until the linking pass replaces the link; if the new SMILES has no structure (RDKit cannot parse it), the pass clears
+  the old link instead.
+- Partial indexes over pending rows (`reaction_smiles_pending_link_index`, `compound_smiles_pending_link_index`, and
+  `product_compound_smiles_pending_link_index`) keep incremental RDKit linking fast, so the repeated "which of this
+  dataset's rows still need linking?" queries stay proportional to the in-flight backlog rather than the full table.
+  `prepare_database` creates the columns and indexes on new databases; see
+  [Migrating an existing database](#migrating-an-existing-database) for an older one.
 
 ## Usage
 
@@ -151,23 +155,46 @@ prepare_database(engine)
 Note that rdkit extension data such as fingerprints are stored in a separate `rdkit` schema in the database to avoid
 conflicts with ORD message names.
 
-### Adding the partial indexes to an existing database
+### Migrating an existing database
 
-`prepare_database` creates the partial indexes that speed up incremental RDKit linking, so newly initialized databases
-already have them. A database created before these indexes were introduced should be backfilled. Use
-`CREATE INDEX CONCURRENTLY` so the build does not hold a write lock on these large tables (run each statement outside a
-transaction block; `IF NOT EXISTS` makes the migration idempotent):
+`prepare_database` creates the `linked_*` columns and the pending-link partial indexes, so newly initialized databases
+already have them. It never alters an existing table, so on a database created before them the derived stage fails
+with `column ... does not exist` until the database is migrated. Each step is idempotent and keeps every row
+searchable.
 
-```sql
-CREATE INDEX CONCURRENTLY IF NOT EXISTS reaction_smiles_unlinked_index
-    ON derived.reaction_smiles (reaction_smiles) WHERE rdkit_reaction_id IS NULL;
-CREATE INDEX CONCURRENTLY IF NOT EXISTS compound_smiles_unlinked_index
-    ON derived.compound_smiles (smiles) WHERE rdkit_mol_id IS NULL;
-CREATE INDEX CONCURRENTLY IF NOT EXISTS product_compound_smiles_unlinked_index
-    ON derived.product_compound_smiles (smiles) WHERE rdkit_mol_id IS NULL;
-```
+1. Add the columns. With no default this changes only the catalog, but `ALTER TABLE` still queues for an exclusive
+   lock behind any running query, and blocks new ones while it waits; a `lock_timeout` makes it give up and retry
+   instead:
 
-These definitions must stay in sync with the `Index(...)` declarations in `derived_mappers.py`.
+   ```sql
+   SET lock_timeout = '5s';
+   ALTER TABLE derived.reaction_smiles ADD COLUMN IF NOT EXISTS linked_reaction_smiles text;
+   ALTER TABLE derived.compound_smiles ADD COLUMN IF NOT EXISTS linked_smiles text;
+   ALTER TABLE derived.product_compound_smiles ADD COLUMN IF NOT EXISTS linked_smiles text;
+   ```
+
+2. Run the derived stage over every dataset (`--stages derived`, adding `--rederive` if the SMILES are due a rebuild
+   anyway). Every existing link starts out pending, since its `linked_*` is `NULL`, so the linking pass rewrites each
+   linked row once: same structure, now with the SMILES it was made from. The links stay in place throughout.
+
+3. Replace the partial indexes once that pass has finished, so the new ones are built over the few rows still pending
+   rather than the whole table. `CONCURRENTLY` keeps the build from holding a write lock; run each statement outside a
+   transaction block:
+
+   ```sql
+   CREATE INDEX CONCURRENTLY IF NOT EXISTS reaction_smiles_pending_link_index
+       ON derived.reaction_smiles (reaction_smiles)
+       WHERE linked_reaction_smiles IS DISTINCT FROM reaction_smiles;
+   CREATE INDEX CONCURRENTLY IF NOT EXISTS compound_smiles_pending_link_index
+       ON derived.compound_smiles (smiles) WHERE linked_smiles IS DISTINCT FROM smiles;
+   CREATE INDEX CONCURRENTLY IF NOT EXISTS product_compound_smiles_pending_link_index
+       ON derived.product_compound_smiles (smiles) WHERE linked_smiles IS DISTINCT FROM smiles;
+   DROP INDEX CONCURRENTLY IF EXISTS derived.reaction_smiles_unlinked_index;
+   DROP INDEX CONCURRENTLY IF EXISTS derived.compound_smiles_unlinked_index;
+   DROP INDEX CONCURRENTLY IF EXISTS derived.product_compound_smiles_unlinked_index;
+   ```
+
+The index definitions must stay in sync with the `Index(...)` declarations in `derived_mappers.py`.
 
 ### Add data
 
@@ -211,6 +238,9 @@ python scripts/add_datasets.py \
     --host <host> \
     --database <database>
 ```
+
+The script reads only Parquet: a `--pattern` that matches any other file fails before touching the database. Convert
+other serializations first with `python -m ord_schema.scripts.pb_to_parquet_dataset`.
 
 The database password will be read from the `PGPASSWORD` environment variable if `--password` is not specified on the
 command line. To update an existing dataset in the database, use the `--overwrite` flag. The script runs both stages by

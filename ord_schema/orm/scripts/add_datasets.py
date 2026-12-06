@@ -32,7 +32,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parses command-line arguments."""
     parser = argparse.ArgumentParser(description="Add datasets to the ORM database")
     parser.add_argument(
-        "--pattern", required=True, help="Pattern for dataset filenames"
+        "--pattern",
+        required=True,
+        help="Pattern for Parquet dataset filenames; convert other serializations "
+        "with ord_schema/scripts/pb_to_parquet_dataset.py first",
     )
     parser.add_argument(
         "--stages",

@@ -18,6 +18,7 @@ flowchart TB
     P["proto/<br/>Reaction, Dataset"]
     subgraph store["serialization"]
         PQ["parquet<br/>datasets, huggingface"]
+        C["convert/<br/>UDM, CML, RXN, SMILES, SURF"]
     end
     subgraph read["reading at scale"]
         A["artifacts/<br/>projection, structures, pivot"]
@@ -27,6 +28,7 @@ flowchart TB
     M --> P
     V --> P
     P --> PQ
+    P <--> C
     PQ --> A
     A --> S
     PQ --> O
@@ -40,7 +42,7 @@ flowchart TB
 | [`message_helpers.py`](message_helpers.py) | the general-purpose toolkit: building messages, single-message I/O, and the canonical SMILES a compound resolves to |
 | [`macros/`](macros/) | shorthand for the shapes people write repeatedly — solutions, workup steps |
 | [`units.py`](units.py) | parses `"1.25 mmol"` into the united message that means it |
-| [`templating.py`](templating.py) | enumerates a Dataset from one template reaction and a spreadsheet |
+| [`templating.py`](templating.py) | enumerates a Dataset from one template reaction and a spreadsheet, or repeated sub-messages (outcomes, observations, measurements) within one reaction |
 | [`resolvers.py`](resolvers.py) | turns a name or an identifier string into a structured message; calls external services |
 | [`validations.py`](validations.py) | what a message must satisfy to be publishable |
 | [`updates.py`](updates.py) | automated edits applied to a `Reaction` before it is stored |
@@ -53,6 +55,7 @@ flowchart TB
 | [`parquet.py`](parquet.py) | the Parquet serialization of a `Dataset`, and `DatasetView`, which streams a file rather than materializing it |
 | [`huggingface.py`](huggingface.py) | fetches published datasets from the ord-data mirror and derived artifacts from ord-artifacts; needs the `huggingface` extra |
 | [`atomic_io.py`](atomic_io.py) | write-then-rename helpers, so a failure partway leaves the previous file intact |
+| [`convert/`](convert/) | converters to and from other reaction formats: UDM, CMLReact, MDL RXN and RDfile, reaction SMILES, SURF, and RInChI export ([README](convert/README.md)) |
 
 A Parquet dataset is one row per `Reaction` — `reaction_id` plus the wire-format
 `reaction` bytes — with the `Dataset` scalar fields in the footer under `ord.*` keys.
@@ -91,17 +94,17 @@ python -m ord_schema.scripts.build_dataset --input_pattern='reactions/*.pbtxt' \
 python -m ord_schema.scripts.enumerate_dataset --template=... --spreadsheet=... \
     --name=... --description=... --output=dataset.pb.gz
 
-python -m ord_schema.scripts.pb_to_parquet_dataset data/*/*.pb.gz --output=dataset.parquet
+python -m ord_schema.scripts.enumerate_submessages --reaction=... --field=outcomes \
+    --template=... --spreadsheet=... --output=reaction.pbtxt
 
-python -m ord_schema.scripts.convert_udm_to_ord --input=export.xml
+python -m ord_schema.scripts.pb_to_parquet_dataset data/*/*.pb.gz --output=dataset.parquet
 ```
 
 Every option shown is required; each script takes optional ones too, so ask it for
 `--help` rather than reading this as the whole interface.
 
-`parse_uspto.py` converts CML from the NRD and is not part of the normal path.
-`convert_udm_to_ord.py` converts a Pistoia Alliance UDM export to a dataset; see
-[its guide](scripts/convert_udm_to_ord_guide.md).
+The converters to and from other reaction formats have their own entry points under
+`ord_schema.convert.scripts`; see [convert/README.md](convert/README.md).
 
 Deriving the query artifacts is separate, and runs in dependency order — projection
 first, then structures and pivots from it; see

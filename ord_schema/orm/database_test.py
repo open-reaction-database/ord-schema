@@ -16,7 +16,8 @@
 
 import datetime
 import pathlib
-from typing import cast
+import re
+from typing import NamedTuple, cast
 from unittest.mock import Mock
 
 import pytest
@@ -44,6 +45,26 @@ from ord_schema.orm.public_mappers import DatasetMetadata
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
 
+def _first_reactions(count: int) -> dataset_pb2.Dataset:
+    """Returns the example dataset cut down to its first ``count`` reactions.
+
+    For a test that reads back one compound, or watches rows change, the other
+    reactions add nothing but the time it takes to ingest and derive them.
+
+    Args:
+        count: How many reactions to keep.
+
+    Returns:
+        The dataset, holding only those reactions.
+    """
+    dataset = load_dataset(
+        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
+        as_dataset=True,
+    )
+    del dataset.reactions[count:]
+    return dataset
+
+
 def test_orm(test_session):
     query = (
         select(Mappers.Reaction)
@@ -65,10 +86,7 @@ def test_orm(test_session):
 
 def test_repeated_scalars_round_trip(prepared_engine):
     """Repeated strings and floats survive a load as arrays."""
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    dataset = _first_reactions(1)
     reaction = dataset.reactions[0]
     measurement = reaction.outcomes[0].products[0].measurements[0]
     measurement.mass_spec_details.eic_masses.extend([1.5, 2.5])
@@ -351,10 +369,7 @@ def test_compound_smiles_fallback_without_stored_smiles(prepared_engine):
     exercises the session.get + to_proto + smiles_from_compound branch, which the
     standard fixture (every compound carries a SMILES) never reaches.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    dataset = _first_reactions(1)
     # Replace one compound's SMILES identifier with the equivalent InChI so only the
     # fallback (structure reconstruction from a non-SMILES identifier) can derive its
     # SMILES.
@@ -400,10 +415,7 @@ def test_underivable_compound_skips_reconstruction(prepared_engine, monkeypatch)
     otherwise a database of underivable compounds pays a full reconstruction pass for
     zero new rows on every re-run.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    dataset = _first_reactions(1)
     # Strip one compound down to a NAME-only identifier so it has no structural
     # identifier to derive a SMILES from; every other compound keeps its SMILES fast
     # path.
@@ -525,8 +537,8 @@ def test_derived_compound_smiles_covers_every_attachment(prepared_engine):
         assert row.unlinked == 0, (attachment, row.unlinked)
 
 
-def test_unlinked_partial_indexes(test_session):
-    """prepare_database creates partial indexes on unlinked rows for cheap linking."""
+def test_pending_link_partial_indexes(test_session):
+    """prepare_database creates partial indexes on rows pending a link."""
     indexes = dict(
         test_session.execute(
             text(
@@ -536,9 +548,18 @@ def test_unlinked_partial_indexes(test_session):
         ).all()
     )
     for name, predicate in (
-        ("reaction_smiles_unlinked_index", "rdkit_reaction_id IS NULL"),
-        ("compound_smiles_unlinked_index", "rdkit_mol_id IS NULL"),
-        ("product_compound_smiles_unlinked_index", "rdkit_mol_id IS NULL"),
+        (
+            "reaction_smiles_pending_link_index",
+            "linked_reaction_smiles IS DISTINCT FROM reaction_smiles",
+        ),
+        (
+            "compound_smiles_pending_link_index",
+            "linked_smiles IS DISTINCT FROM smiles",
+        ),
+        (
+            "product_compound_smiles_pending_link_index",
+            "linked_smiles IS DISTINCT FROM smiles",
+        ),
     ):
         assert name in indexes, f"missing index {name}"
         assert predicate in indexes[name], (
@@ -704,7 +725,7 @@ def _derived_smiles(session):
 
 
 def _derive_with_identifiers(prepared_engine, identifiers):
-    """Loads the example dataset with one compound's identifiers replaced, and derives.
+    """Loads the first reaction with one compound's identifiers replaced, and derives.
 
     Args:
         prepared_engine: Engine fixture.
@@ -713,10 +734,7 @@ def _derive_with_identifiers(prepared_engine, identifiers):
     Returns:
         The derived SMILES for that compound, or None if it got no derived row.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    dataset = _first_reactions(1)
     compound = next(
         component
         for reaction in dataset.reactions
@@ -778,10 +796,7 @@ def test_rederive_recomputes_a_stale_row(prepared_engine):
     The NOT EXISTS guards make a plain re-run cheap but blind to a row that already
     exists, which is what makes a derivation change invisible without this.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    dataset = _first_reactions(1)
     compound = next(
         component
         for reaction in dataset.reactions
@@ -818,8 +833,8 @@ def test_rederive_recomputes_a_stale_row(prepared_engine):
             assert _derived_smiles(session) == "c1ccccc1"
 
 
-def test_rederive_never_leaves_a_row_absent(prepared_engine):
-    """Row counts hold steady across a rederive, and changed rows are relinked.
+def test_rederive_never_leaves_a_row_absent(test_session):
+    """Row counts hold steady across a rederive.
 
     This is the property that lets a rederive run against a live database: search
     inner-joins through these tables, so a row that disappears even briefly is a
@@ -827,97 +842,317 @@ def test_rederive_never_leaves_a_row_absent(prepared_engine):
     delete-then-reinsert, so the check is that the update is in place -- the row keeps
     its identity while its value changes.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    session = test_session
     tables = (
         "derived.reaction_smiles",
         "derived.compound_smiles",
         "derived.product_compound_smiles",
     )
-    with Session(prepared_engine) as session:
-        with session.begin():
-            add_dataset(dataset, session)
-        with session.begin():
-            update_derived_tables(dataset.dataset_id, session)
 
-        def counts():
-            with session.begin():
-                return {
-                    table: session.execute(
-                        text(f"SELECT count(*) FROM {table}")  # noqa: S608  (constant)
-                    ).scalar_one()
-                    for table in tables
-                }
+    def counts():
+        with session.begin():
+            return {
+                table: session.execute(
+                    text(f"SELECT count(*) FROM {table}")  # noqa: S608  (constant)
+                ).scalar_one()
+                for table in tables
+            }
 
-        before = counts()
-        assert all(before.values()), before
-        # Corrupt a value and point it at a bogus link, standing in for a row written by
-        # an earlier derivation.
-        with session.begin():
-            compound_id = session.execute(
-                text("SELECT compound_id FROM derived.compound_smiles LIMIT 1")
-            ).scalar_one()
-            session.execute(
-                text(
-                    "UPDATE derived.compound_smiles SET smiles = 'stale' "
-                    "WHERE compound_id = :id"
-                ),
-                {"id": compound_id},
-            )
-        with session.begin():
-            update_derived_tables(dataset.dataset_id, session, rederive=True)
-        assert counts() == before
-        with session.begin():
-            smiles, mol_id = session.execute(
-                text(
-                    "SELECT smiles, rdkit_mol_id FROM derived.compound_smiles "
-                    "WHERE compound_id = :id"
-                ),
-                {"id": compound_id},
-            ).one()
-        assert smiles != "stale"
-        # Cleared so the linking pass redoes it: the structure it pointed at was keyed
-        # by the old SMILES.
-        assert mol_id is None
+    before = counts()
+    assert all(before.values()), before
+    # Corrupt a value, standing in for a row written by an earlier derivation.
+    with session.begin():
+        compound_id = session.execute(
+            text("SELECT compound_id FROM derived.compound_smiles LIMIT 1")
+        ).scalar_one()
+        session.execute(
+            text(
+                "UPDATE derived.compound_smiles SET smiles = 'stale' "
+                "WHERE compound_id = :id"
+            ),
+            {"id": compound_id},
+        )
+    with session.begin():
+        update_derived_tables("test_dataset", session, rederive=True)
+    assert counts() == before
+    with session.begin():
+        smiles = session.execute(
+            text("SELECT smiles FROM derived.compound_smiles WHERE compound_id = :id"),
+            {"id": compound_id},
+        ).scalar_one()
+    assert smiles != "stale"
 
 
-def test_rederive_is_a_no_op_when_nothing_changed(prepared_engine):
+def test_rederive_is_a_no_op_when_nothing_changed(test_session):
     # The DO UPDATE is conditional, so a rederive over an already-current database
     # touches no rows -- which is what keeps it cheap enough to run routinely.
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
+    session = test_session
+
+    def link_counts():
+        with session.begin():
+            return session.execute(
+                text(
+                    "SELECT count(rdkit_mol_id), "
+                    "count(*) FILTER (WHERE linked_smiles IS DISTINCT FROM smiles) "
+                    "FROM derived.compound_smiles"
+                )
+            ).one()
+
+    before = link_counts()
+    assert before[0] > 0
+    with session.begin():
+        update_derived_tables("test_dataset", session, rederive=True)
+    # No value changed, so no row was handed back to the linking pass.
+    assert link_counts() == before
+
+
+class _LinkedTable(NamedTuple):
+    """A derived SMILES table and the RDKit structure table its links point into."""
+
+    table: str
+    key: str
+    value: str
+    link: str
+    linked: str
+    structures: str
+    structure_key: str
+    # A valid SMILES of the table's kind, other than the tested row's.
+    other_smiles: str
+
+
+_LINKED_TABLES = [
+    pytest.param(
+        _LinkedTable(
+            "derived.reaction_smiles",
+            "reaction_id",
+            "reaction_smiles",
+            "rdkit_reaction_id",
+            "linked_reaction_smiles",
+            "rdkit.reactions",
+            "reaction_smiles",
+            "C>>CC",
+        ),
+        id="reaction",
+    ),
+    pytest.param(
+        _LinkedTable(
+            "derived.compound_smiles",
+            "compound_id",
+            "smiles",
+            "rdkit_mol_id",
+            "linked_smiles",
+            "rdkit.mols",
+            "smiles",
+            "C",
+        ),
+        id="compound",
+    ),
+    pytest.param(
+        _LinkedTable(
+            "derived.product_compound_smiles",
+            "product_compound_id",
+            "smiles",
+            "rdkit_mol_id",
+            "linked_smiles",
+            "rdkit.mols",
+            "smiles",
+            "C",
+        ),
+        id="product_compound",
+    ),
+]
+
+
+def _link_state(session, linked_table, row_id):
+    """Returns ``(value, link, linked, structure)`` for one row of ``linked_table``.
+
+    ``structure`` is the SMILES of the structure the link points at, which is what a
+    structure search finds the row by.
+    """
+    t = linked_table
+    return tuple(
+        session.execute(
+            text(
+                f"SELECT d.{t.value}, d.{t.link}, d.{t.linked}, "  # noqa: S608  (constant)
+                f"s.{t.structure_key} "
+                f"FROM {t.table} d LEFT JOIN {t.structures} s ON s.id = d.{t.link} "
+                f"WHERE d.{t.key} = :id"
+            ),
+            {"id": row_id},
+        ).one()
     )
-    with Session(prepared_engine) as session:
-        with session.begin():
-            add_dataset(dataset, session)
-        with session.begin():
-            update_derived_tables(dataset.dataset_id, session)
-        with session.begin():
-            update_rdkit_tables(dataset.dataset_id, session)
-        with session.begin():
-            update_rdkit_ids(dataset.dataset_id, session)
-        with session.begin():
-            linked_before = session.execute(
+
+
+def _run_linking_pass(session, num_shards):
+    """Runs the RDKit pass over the fixture the way the loader does, shard by shard."""
+    for index in range(num_shards):
+        shard = (index, num_shards) if num_shards > 1 else None
+        update_rdkit_tables("test_dataset", session, shard=shard)
+        update_rdkit_ids("test_dataset", session, shard=shard)
+
+
+@pytest.mark.parametrize("num_shards", [1, 3])
+@pytest.mark.parametrize("linked_table", _LINKED_TABLES)
+def test_rederive_keeps_the_old_link_until_the_linking_pass(
+    test_session, linked_table, num_shards
+):
+    """A rederive that changes a SMILES leaves the row linked to its old structure.
+
+    Clearing the link would take the row out of structure search until the linking
+    pass, which runs serially after every dataset's SMILES stage. The row stays
+    findable under the old structure instead, and the pass relinks it to the new one.
+    """
+    t = linked_table
+    row_id, current = test_session.execute(
+        text(
+            f"SELECT {t.key}, {t.value} FROM {t.table} "  # noqa: S608  (constant)
+            f"WHERE {t.link} IS NOT NULL ORDER BY {t.key} LIMIT 1"
+        )
+    ).one()
+    assert current != t.other_smiles
+    # Stand in for a row derived and linked under an earlier derivation.
+    test_session.execute(
+        text(f"UPDATE {t.table} SET {t.value} = :old WHERE {t.key} = :id"),  # noqa: S608
+        {"old": t.other_smiles, "id": row_id},
+    )
+    _run_linking_pass(test_session, num_shards)
+    old_state = _link_state(test_session, t, row_id)
+    old_link = old_state[1]
+    assert old_state == (t.other_smiles, old_link, t.other_smiles, t.other_smiles)
+    update_derived_tables("test_dataset", test_session, rederive=True)
+    # The SMILES is current, but the link and the SMILES it was made from are not.
+    assert _link_state(test_session, t, row_id) == (
+        current,
+        old_link,
+        t.other_smiles,
+        t.other_smiles,
+    )
+    _run_linking_pass(test_session, num_shards)
+    value, link, linked, structure = _link_state(test_session, t, row_id)
+    assert value == linked == structure == current
+    assert link != old_link
+
+
+@pytest.mark.parametrize("linked_table", _LINKED_TABLES)
+def test_linking_pass_clears_a_stale_link_with_no_new_structure(
+    test_session, linked_table
+):
+    """A rederived SMILES that RDKit cannot parse loses its old link.
+
+    Keeping it would leave the row searchable forever under a structure its source no
+    longer supports. Cleared, the row is pending like one never linked.
+    """
+    t = linked_table
+    row_id = test_session.execute(
+        text(
+            f"SELECT {t.key} FROM {t.table} "  # noqa: S608  (constant)
+            f"WHERE {t.link} IS NOT NULL ORDER BY {t.key} LIMIT 1"
+        )
+    ).scalar_one()
+    # The state a rederive leaves when the new SMILES has no structure.
+    test_session.execute(
+        text(f"UPDATE {t.table} SET {t.value} = 'unparseable' WHERE {t.key} = :id"),  # noqa: S608
+        {"id": row_id},
+    )
+    _run_linking_pass(test_session, 1)
+    assert _link_state(test_session, t, row_id) == ("unparseable", None, None, None)
+    # Still pending, but with nothing to change the next pass leaves the row unwritten:
+    # every update moves a row to a new ctid.
+    select_ctid = text(f"SELECT ctid::text FROM {t.table} WHERE {t.key} = :id")  # noqa: S608
+    ctid = test_session.execute(select_ctid, {"id": row_id}).scalar_one()
+    _run_linking_pass(test_session, 1)
+    assert test_session.execute(select_ctid, {"id": row_id}).scalar_one() == ctid
+
+
+def _migration_sql() -> list[list[str]]:
+    """Returns the statements of each SQL block under the README's migration heading."""
+    readme = (pathlib.Path(__file__).parent / "README.md").read_text()
+    section = readme.split("### Migrating an existing database", 1)[1]
+    section = section.split("\n### ", 1)[0]
+    blocks = re.findall(r"```sql\n(.*?)\n\s*```", section, flags=re.DOTALL)
+    return [
+        [statement.strip() for statement in block.split(";") if statement.strip()]
+        for block in blocks
+    ]
+
+
+def _derived_schema(engine) -> tuple[set, set]:
+    """Returns the ``derived`` schema's ``(columns, indexes)`` for comparison."""
+    with engine.connect() as connection:
+        columns = set(
+            connection.execute(
                 text(
-                    "SELECT count(*) FROM derived.compound_smiles "
-                    "WHERE rdkit_mol_id IS NOT NULL"
+                    "SELECT table_name, column_name, data_type "
+                    "FROM information_schema.columns WHERE table_schema = 'derived'"
                 )
-            ).scalar_one()
-        assert linked_before > 0
-        with session.begin():
-            update_derived_tables(dataset.dataset_id, session, rederive=True)
-        with session.begin():
-            linked_after = session.execute(
+            ).all()
+        )
+        indexes = set(
+            connection.execute(
                 text(
-                    "SELECT count(*) FROM derived.compound_smiles "
-                    "WHERE rdkit_mol_id IS NOT NULL"
+                    "SELECT indexname, indexdef FROM pg_indexes "
+                    "WHERE schemaname = 'derived'"
                 )
-            ).scalar_one()
-        # No value changed, so no link was cleared and nothing needs relinking.
-        assert linked_after == linked_before
+            ).all()
+        )
+    return columns, indexes
+
+
+def test_readme_migration_reaches_the_prepared_schema(test_session, prepared_engine):
+    """The README's migration takes an older database to what prepare_database makes.
+
+    The older database is the fixture with the linked-SMILES columns dropped and the
+    indexes that predate them restored, still fully linked. After the migration every
+    link it held is still there, and recorded as current.
+    """
+    engine = test_session.get_bind()
+    with engine.begin() as connection:
+        linked_before = connection.execute(
+            text(
+                "SELECT compound_id, rdkit_mol_id FROM derived.compound_smiles "
+                "WHERE rdkit_mol_id IS NOT NULL"
+            )
+        ).all()
+        for table, value, link, linked in (
+            (
+                "reaction_smiles",
+                "reaction_smiles",
+                "rdkit_reaction_id",
+                "linked_reaction_smiles",
+            ),
+            ("compound_smiles", "smiles", "rdkit_mol_id", "linked_smiles"),
+            ("product_compound_smiles", "smiles", "rdkit_mol_id", "linked_smiles"),
+        ):
+            # Dropping the column drops the partial index over it.
+            connection.execute(
+                text(f"ALTER TABLE derived.{table} DROP COLUMN {linked}")
+            )
+            connection.execute(
+                text(
+                    f"CREATE INDEX {table}_unlinked_index ON derived.{table} ({value}) "
+                    f"WHERE {link} IS NULL"
+                )
+            )
+    assert linked_before
+    add_columns, replace_indexes = _migration_sql()
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        for statement in add_columns:
+            connection.execute(text(statement))
+    with Session(engine) as session, session.begin():
+        update_derived_data("test_dataset", session)
+    # CREATE INDEX CONCURRENTLY refuses to run inside a transaction block.
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        for statement in replace_indexes:
+            connection.execute(text(statement))
+    assert _derived_schema(engine) == _derived_schema(prepared_engine)
+    with engine.connect() as connection:
+        linked_after = connection.execute(
+            text(
+                "SELECT compound_id, rdkit_mol_id FROM derived.compound_smiles "
+                "WHERE rdkit_mol_id IS NOT NULL AND linked_smiles = smiles"
+            )
+        ).all()
+    assert sorted(linked_after) == sorted(linked_before)
 
 
 def _rdkit_counts(session):
@@ -940,8 +1175,8 @@ def test_prune_leaves_referenced_structures_alone(test_session):
 def test_prune_deletes_structures_a_rebuild_stranded(test_session):
     """A structure left behind by a changed SMILES is collected.
 
-    Standing in for the rebuild: unlinking a derived row is exactly the state a
-    rederive leaves the old structure in once the SMILES it was keyed by changes.
+    Standing in for the rebuild: unlinking a derived row strands its structure just as
+    the linking pass does when it relinks a rederived row to its new SMILES.
     """
     before_mols, before_reactions = _rdkit_counts(test_session)
     test_session.execute(
@@ -1002,10 +1237,10 @@ def test_rederive_drops_a_row_that_no_longer_derives(
     "derived" while holding nothing, which puts the entity behind the NOT EXISTS guard
     and stops any later pass from retrying it.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    # The patches below send every compound down the reconstruction path, which loads
+    # its message a row at a time, so the dataset is kept small: two reactions, since
+    # the first derives no reaction SMILES.
+    dataset = _first_reactions(2)
     with Session(prepared_engine) as session:
         with session.begin():
             add_dataset(dataset, session)
@@ -1061,7 +1296,8 @@ def test_a_finished_test_leaves_no_database_behind(test_session):
         .scalars()
         .all()
     )
-    # The cluster's own database, the two templates, and whatever this test is using.
-    expected = {"test", "template_prepared", "template_loaded"}
+    # The two templates and whatever this test is using. pytest-postgresql creates its
+    # own template IS_TEMPLATE, so the query above leaves it out.
+    expected = {"template_prepared", "template_loaded"}
     current = test_session.execute(text("SELECT current_database()")).scalar()
     assert listed <= expected | {current}, sorted(listed - expected - {current})

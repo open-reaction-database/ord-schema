@@ -4,6 +4,8 @@ Conversion logic for `convert_udm_to_ord.py`.
 Source format: UDM (Unified Data Model) v6.0.0 XML.
 Target format: ORD `Dataset` protobuf (`.pbtxt` / `.pb`).
 
+The reverse mapping, used by `convert_ord_to_udm.py`, is in [`convert_ord_to_udm_guide.md`](convert_ord_to_udm_guide.md#mapping).
+
 ---
 
 ## Structural mapping
@@ -77,7 +79,7 @@ Omitted units follow the XSD defaults: `AMOUNT` → `mol` (`molType`), `SAMPLE_M
 
 ### Molecule identifiers
 
-Molecules with a `<MOLSTRUCTURE>` element get a `MOLBLOCK` identifier. The `<MOLSTRUCTURE>` text content is used; any `@format` or other attributes are ignored. Molecules without a structure get a `NAME` identifier containing the molecule name (`CUSTOM` is unusable here, since ORD requires a `details` string alongside it).
+Molecules with a `<MOLSTRUCTURE>` element get a `MOLBLOCK` identifier. A single `<MOLSTRUCTURE>` contributes its text content whatever its `@format`. UDM repeats `<MOLSTRUCTURE>` once per format; from a repeated element the first non-empty entry in `molfile` format (the XSD default) or `mol` is used, and a molecule with no such entry gets a `NAME` identifier and a warning. Molecules without a structure get a `NAME` identifier containing the molecule name (`CUSTOM` is unusable here, since ORD requires a `details` string alongside it).
 
 MolBlock text is kept verbatim by `etree_to_dict` rather than stripped, because MolBlock lines are column-sensitive and its first line is a title that is often blank. A newline after the opening tag and the per-line indentation an XML formatter adds are both indistinguishable from MolBlock content, so `_normalize_molblock()` tries the text as recorded, without its leading newline, dedented, and both — keeping the first form RDKit can read.
 
@@ -101,7 +103,7 @@ ORD models conditions as **one** `ReactionConditions` per `Reaction` (`reaction.
 
 UDM documents multiple groups as a dynamic multi-stage profile rather than independent reactions. ORD's `conditions_are_dynamic` and catch-all `details` fields represent that case without duplicating outcomes or fabricating a static composite.
 
-SURF nests reactants/products/conditions under `VARIATION/SECTION`; the converter promotes those children to variation level before mapping (existing top-level keys win).
+SURF nests reactants/products/conditions under `VARIATION/SECTION`; the converter promotes those children to variation level before mapping (existing top-level keys win). SURF also writes `PREPARATION` in a second `CONDITIONS` beside the one holding `TEMPERATURE`, `TIME`, and `ATMOSPHERE`; the children of repeated `CONDITIONS` elements are merged into one, the way repeated tags are.
 
 | UDM element | ORD field | Notes |
 | --- | --- | --- |
@@ -166,7 +168,7 @@ CLI precedence is asymmetric (see the user guide): `--name` / `--description` **
 | UDM element | ORD field | Notes |
 | --- | --- | --- |
 | `LEGAL/PRODUCER` | `provenance.experimenter.organization` + `record_created.person.organization` | |
-| `VARIATION/SCIENTIST` (bare string or `NAME` / `EMAIL`) | `experimenter`, and the same name/email on `record_created.person` | The experimenter is this scientist only. CLI username, name, and ORCID are not copied onto that person |
+| `VARIATION/SCIENTIST` (bare string or `NAME` / `EMAIL`) | `experimenter`, and the same name/email on `record_created.person` | The experimenter is this scientist only. CLI username, name, and ORCID are not copied onto that person. `SCIENTIST` may repeat; ORD has one experimenter, so the first is used and a warning is logged |
 | *(no SCIENTIST)* | `record_created.person` from `--username` / `--person-name` / `--orcid` / `--email` | `experimenter` name, username, ORCID, and email stay unset. Literature exports must not record the depositor as the person who ran the reaction |
 | `--email` when SCIENTIST has no email | `record_created.person.email` and `record_modified[].person.email` only | ORD requires that email. It is not written onto `experimenter` |
 | `--username`, `--person-name`, `--orcid` | `record_created.person` and `record_modified` when UDM has no SCIENTIST | Depositor identity. `--person-name` is distinct from `--name` (dataset title) |

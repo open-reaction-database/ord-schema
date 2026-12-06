@@ -116,7 +116,7 @@ def _run(
         True if the command exited zero.
     """
     start = time.monotonic()
-    with log.open("w") as output:
+    with log.open("w", encoding="utf-8") as output:
         # S603: the commands are this script's own, over paths the caller named.
         result = subprocess.run(  # noqa: S603
             command, stdout=output, stderr=subprocess.STDOUT, env=env, check=False

@@ -153,7 +153,7 @@ def validate_datasets(
         if errors:
             all_errors.extend(f"{filename}: {error}" for error in errors)
             if write_errors:
-                with pathlib.Path(f"{filename}.error").open("w") as f:
+                with pathlib.Path(f"{filename}.error").open("w", encoding="utf-8") as f:
                     f.writelines(f"{error}\n" for error in errors)
     # NOTE(kearnes): We run validation for all datasets before exiting if there
     # are errors.
@@ -721,6 +721,7 @@ def _validate_reaction(
         for component in message.inputs[input_].components:
             if not component.amount.WhichOneof("kind"):
                 context.error("All reaction input components require an amount")
+    _check_input_composition(message, context)
     if reaction_needs_internal_standard(message) and not reaction_has_internal_standard(
         message
     ):
@@ -760,6 +761,62 @@ def _validate_reaction(
             "Suggestion: add a doi, patent, or url to the reaction provenance's "
             "primary_source"
         )
+
+
+# Roles of the components a reaction combines, as opposed to its solvent or what is
+# added to measure or work it up.
+_ACTIVE_REACTION_ROLES = frozenset(
+    {
+        reaction_pb2.ReactionRole.REACTANT,
+        reaction_pb2.ReactionRole.REAGENT,
+        reaction_pb2.ReactionRole.CATALYST,
+    }
+)
+
+
+def _check_input_composition(
+    message: reaction_pb2.Reaction, context: ValidationContext
+) -> None:
+    """Flags reaction inputs grouped in a way that obscures how they were added.
+
+    A ReactionInput is one addition: everything in it went in together. Only the
+    reaction's own inputs are read, since a workup input is a separate addition.
+
+    Args:
+        message: The Reaction whose inputs are checked.
+        context: Where findings are recorded.
+    """
+    inputs = list(message.inputs.values())
+    # A crude component is a mixture carried over from another reaction, so an input
+    # holding one is never a single compound added neat.
+    if len(inputs) > 1 and all(
+        len(reaction_input.components) == 1 and not reaction_input.crude_components
+        for reaction_input in inputs
+    ):
+        orders = [reaction_input.addition_order for reaction_input in inputs]
+        # Distinct addition orders record that each compound went in on its own, the
+        # one case this layout describes correctly.
+        if not all(orders) or len(set(orders)) < len(orders):
+            context.warn(
+                "Each reaction input holds a single component; components added "
+                "together, such as a solute and its solvent, belong in one input, "
+                "and inputs added one after another should each have a distinct "
+                "addition_order"
+            )
+    if len(inputs) == 1:
+        active = [
+            component
+            for component in inputs[0].components
+            if component.reaction_role in _ACTIVE_REACTION_ROLES
+        ]
+        if len(active) > 1:
+            # Acceptable when the order of addition is unknown, as when a record is
+            # derived from reaction SMILES or a terse procedure.
+            context.info(
+                "Suggestion: the only reaction input combines several reactants, "
+                "reagents, or catalysts; if they were added separately, record each "
+                "addition as its own input"
+            )
 
 
 # Identifier types whose conventional spelling differs from their enum name, for use in

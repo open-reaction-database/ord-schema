@@ -27,7 +27,7 @@ User-Friendly Reaction Format," ChemRxiv, https://doi.org/10.26434/chemrxiv-2023
 
 Example usage::
 
-    python -m ord_schema.scripts.convert_udm_to_ord \
+    python -m ord_schema.convert.scripts.convert_udm_to_ord \
         --input my_dataset.xml \
         --output my_dataset.pbtxt \
         --email me@example.com --person-name "Ada Lovelace" \
@@ -87,6 +87,10 @@ _ATMOSPHERE_TYPES: dict[
 # Tags whose text must stay unstripped; see etree_to_dict(). MolBlock and RXN
 # counts lines are column-sensitive.
 _RAW_TEXT_TAGS = frozenset({"MOLSTRUCTURE", "RXNSTRUCTURE"})
+
+# MOLSTRUCTURE formats that hold a MolBlock. molfile is the XSD default; mol is
+# outside the XSD enumeration but names the same content.
+_MOLBLOCK_FORMATS = frozenset({"molfile", "mol"})
 
 # UDM STIRRING is free text ("600 rpm magnetic stir bar"), so the method type is
 # inferred from keywords; order matters because the first match wins.
@@ -537,6 +541,36 @@ def etree_to_dict(t: ET.Element) -> dict:
 # ---------------------------------------------------------------------------
 
 
+def _molblock_text(structure: object) -> str:
+    """Returns the MolBlock text of a MOLECULE's MOLSTRUCTURE value.
+
+    MOLSTRUCTURE repeats once per format, so a repeated element gives its first
+    non-empty entry in a MolBlock format. A lone element is returned whatever its
+    format; _add_compound_identifier reports one RDKit cannot read.
+
+    Args:
+        structure: The etree_to_dict value of MOLECULE/MOLSTRUCTURE: a string, a
+            dict holding attributes and ``#text``, or a list of those when the
+            element repeats.
+
+    Returns:
+        The MolBlock text as recorded, or an empty string when there is none.
+    """
+    if not isinstance(structure, list):
+        # Attributes such as format="mol" leave the MolBlock in #text.
+        return _text(structure)
+    for entry in structure:
+        udm_format = (
+            cast("dict[str, object]", entry).get("@format")
+            if isinstance(entry, dict)
+            else None
+        )
+        text = _text(entry)
+        if (udm_format or "molfile") in _MOLBLOCK_FORMATS and text.strip():
+            return text
+    return ""
+
+
 def _build_molecule_lookup(udm: dict) -> dict[str, dict]:
     """Builds a mol_id → {name, molblock?} lookup from UDM MOLECULES."""
     lookup: dict[str, dict] = {}
@@ -549,12 +583,15 @@ def _build_molecule_lookup(udm: dict) -> dict[str, dict]:
         entry: dict = {
             "name": _text(molecule.get("NAME")) or _text(molecule.get("CAS"))
         }
-        molblock_raw = molecule.get("MOLSTRUCTURE")
-        if isinstance(molblock_raw, dict):
-            # Attributes such as format="mol" leave the MolBlock in #text.
-            molblock_raw = molblock_raw.get("#text", "")
-        if molblock_raw:
-            entry["molblock"] = _normalize_molblock(str(molblock_raw))
+        structure = molecule.get("MOLSTRUCTURE")
+        molblock = _molblock_text(structure)
+        if molblock:
+            entry["molblock"] = _normalize_molblock(molblock)
+        elif isinstance(structure, list):
+            logger.warning(
+                "MOLSTRUCTURE for %r has no molfile entry; recording NAME instead.",
+                entry["name"] or mol_id,
+            )
         lookup[mol_id] = entry
     return lookup
 
@@ -739,6 +776,35 @@ _CONDITION_FIELDS = frozenset(
 )
 
 
+def _variation_conditions(variation: dict) -> dict:
+    """Returns a variation's CONDITIONS as one dict, merging repeated elements.
+
+    Strict UDM allows one CONDITIONS per VARIATION. SURF writes PREPARATION in a
+    second CONDITIONS beside the one holding TEMPERATURE, TIME, and ATMOSPHERE, so
+    the children of repeated elements are joined the way etree_to_dict joins
+    repeated tags.
+
+    Args:
+        variation: A VARIATION dict whose SECTION children _variation_with_section
+            has promoted.
+
+    Returns:
+        The CONDITIONS children, or an empty dict when CONDITIONS is absent or has
+        no child elements.
+    """
+    conditions = variation.get("CONDITIONS")
+    if isinstance(conditions, dict):
+        return conditions
+    children: defaultdict = defaultdict(list)
+    for block in _as_list(conditions):
+        if isinstance(block, dict):
+            for key, value in block.items():
+                children[key].extend(value if isinstance(value, list) else [value])
+    return {
+        key: value[0] if len(value) == 1 else value for key, value in children.items()
+    }
+
+
 def _condition_groups(conditions: dict) -> list[dict]:
     """Returns condition groups, including SURF's unwrapped representation.
 
@@ -762,9 +828,7 @@ def _map_conditions(
     pb2_reaction: reaction_pb2.Reaction,
 ) -> None:
     """Maps UDM CONDITIONS to ORD ReactionConditions and ReactionSetup."""
-    conditions = variation.get("CONDITIONS") or {}
-    if not isinstance(conditions, dict):
-        return
+    conditions = _variation_conditions(variation)
     groups = _condition_groups(conditions)
     if not groups:
         return
@@ -1000,13 +1064,11 @@ def _map_notes(variation: dict, pb2_reaction: reaction_pb2.Reaction) -> None:
     """
     procedure = variation.get("PROCEDURE")
     if not procedure:
-        conditions = variation.get("CONDITIONS") or {}
-        preps: list[str] = []
-        if isinstance(conditions, dict):
-            preps.extend(_preparation_texts(conditions))
-            for group in _as_list(conditions.get("CONDITION_GROUP")):
-                if isinstance(group, dict):
-                    preps.extend(_preparation_texts(group))
+        conditions = _variation_conditions(variation)
+        preps = _preparation_texts(conditions)
+        for group in _as_list(conditions.get("CONDITION_GROUP")):
+            if isinstance(group, dict):
+                preps.extend(_preparation_texts(group))
         procedure_parts = [
             text for text in preps if text.lower() not in _ENVIRONMENT_TYPES
         ]
@@ -1031,10 +1093,7 @@ def _condition_time(variation: dict) -> dict | None:
     duration = variation.get("DURATION")
     if isinstance(duration, dict):
         return duration
-    conditions = variation.get("CONDITIONS") or {}
-    if not isinstance(conditions, dict):
-        return None
-    groups = _condition_groups(conditions)
+    groups = _condition_groups(_variation_conditions(variation))
     if len(groups) != 1:
         return None
     time_node = groups[0].get("TIME")
@@ -1170,8 +1229,15 @@ def _scientist_fields(scientist: object) -> tuple[str, str]:
     """Returns (name, email) from a UDM SCIENTIST element.
 
     UDM v6 allows either a bare name string or an AUTHOR-shaped block with
-    ``NAME`` / ``EMAIL`` children; both forms are accepted.
+    ``NAME`` / ``EMAIL`` children; both forms are accepted. SCIENTIST may repeat,
+    and ORD records one experimenter, so the first is used and the rest are dropped
+    with a warning.
     """
+    if isinstance(scientist, list):
+        logger.warning(
+            "Multiple SCIENTIST elements found under VARIATION; using the first."
+        )
+        scientist = next(iter(scientist), None)
     if isinstance(scientist, dict):
         d = cast("dict[str, object]", scientist)
         return _text(d.get("NAME")), _text(d.get("EMAIL"))

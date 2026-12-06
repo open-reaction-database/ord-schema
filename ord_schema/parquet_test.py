@@ -13,6 +13,11 @@
 # limitations under the License.
 """Tests for ord_schema.parquet."""
 
+import os
+import pathlib
+import stat
+import sys
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -20,6 +25,12 @@ import pytest
 from ord_schema import message_helpers, updates
 from ord_schema import parquet as dataset
 from ord_schema.proto import dataset_pb2, reaction_pb2
+
+# os.chmod on Windows sets only the read-only flag, and a file's mode reads back as
+# 0o666 or 0o444, so the permission bits these tests check do not exist there.
+_POSIX_MODES = pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows files have no permission bits"
+)
 
 
 def _make_reaction(reaction_id: str, conversion: float = 50.0) -> reaction_pb2.Reaction:
@@ -388,6 +399,60 @@ def test_writer_publishes_atomically(tmp_path):
     assert sorted(q.name for q in tmp_path.iterdir()) == ["ds.parquet"]
 
 
+@_POSIX_MODES
+def test_writer_publishes_with_the_umask_mode(tmp_path):
+    """The published file gets 0o666 masked by the umask, like open(path, "w")."""
+    path = tmp_path / "ds.parquet"
+    previous = os.umask(0o002)
+    try:
+        dataset.save_dataset(_make_dataset(n=2), path)
+    finally:
+        os.umask(previous)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o664
+
+
+@_POSIX_MODES
+def test_writer_keeps_an_existing_destinations_permissions(tmp_path):
+    path = tmp_path / "ds.parquet"
+    dataset.save_dataset(_make_dataset(n=2, name="old"), path)
+    path.chmod(0o604)
+    dataset.save_dataset(_make_dataset(n=2, name="new"), path)
+    assert dataset.load_dataset(path).name == "new"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o604
+
+
+@_POSIX_MODES
+def test_writer_keeps_the_temp_private_while_writing(tmp_path):
+    path = tmp_path / "ds.parquet"
+    writer = dataset.DatasetWriter(path, name="n", description="d", row_group_size=1)
+    writer.write(_make_reaction("ord-0000"))
+    (temp,) = tmp_path.iterdir()
+    assert temp.stat().st_size > 0
+    assert stat.S_IMODE(temp.stat().st_mode) == 0o600
+    writer.close()
+
+
+def test_writer_writes_through_a_symlinked_destination(tmp_path):
+    (tmp_path / "real").mkdir()
+    target = tmp_path / "real" / "ds.parquet"
+    link = tmp_path / "ds.parquet"
+    link.symlink_to(target)
+    dataset.save_dataset(_make_dataset(n=2), link)
+    assert link.is_symlink()
+    assert dataset.load_dataset(target).name == "test"
+    assert sorted(q.name for q in target.parent.iterdir()) == ["ds.parquet"]
+
+
+def test_writer_removes_temp_when_the_rename_fails(tmp_path):
+    path = tmp_path / "ds.parquet"
+    path.mkdir()
+    # POSIX refuses the rename with IsADirectoryError, Windows with PermissionError.
+    with pytest.raises(OSError, match=r"Is a directory|Access is denied"):
+        dataset.save_dataset(_make_dataset(n=2), path)
+    assert path.is_dir()
+    assert sorted(q.name for q in tmp_path.iterdir()) == ["ds.parquet"]
+
+
 def test_writer_aborts_on_exception_in_context(tmp_path):
     """An exception in the with-body must leave neither destination nor temp behind."""
     path = tmp_path / "ds.parquet"
@@ -598,6 +663,30 @@ def test_writer_close_propagates_flush_error(tmp_path):
         # Restore so pyarrow's GC-time close doesn't resurrect CloseError.
         writer._writer.close = original_parquet_close  # ty: ignore[invalid-assignment]
         writer._writer.close()
+
+
+def test_writer_close_propagates_flush_error_when_the_temp_cannot_be_removed(
+    tmp_path, monkeypatch
+):
+    """The flush error propagates when the temp cannot be removed."""
+    path = tmp_path / "ds.parquet"
+    writer = dataset.DatasetWriter(path, name="n", description="d")
+    writer.write(_make_reaction("ord-0000"))
+
+    class FlushError(RuntimeError):
+        pass
+
+    def fail_flush():
+        raise FlushError("flush failed")
+
+    def refuse_unlink(self, missing_ok=False):
+        raise PermissionError("in use")
+
+    writer._flush = fail_flush  # ty: ignore[invalid-assignment]
+    monkeypatch.setattr(pathlib.Path, "unlink", refuse_unlink)
+    with pytest.raises(FlushError, match="flush failed"):
+        writer.close()
+    assert not path.exists()
 
 
 def test_dataset_view_exposes_all_dataset_fields(tmp_path):
