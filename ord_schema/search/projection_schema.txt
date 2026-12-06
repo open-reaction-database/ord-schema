@@ -60,6 +60,11 @@ inputs: MAP<VARCHAR, STRUCT>
     texture: STRUCT
       type: VARCHAR  (UNSPECIFIED | CUSTOM | POWDER | CRYSTAL | OIL | AMORPHOUS_SOLID | FOAM | WAX | SEMI_SOLID | SOLID | LIQUID | GAS)
       details: VARCHAR
+    label: VARCHAR
+    relations: LIST<STRUCT>
+      type: VARCHAR  (UNSPECIFIED | CUSTOM | ENANTIOMER_OF | DIASTEREOMER_OF | DERIVATIVE_OF | DISSOLVED_IN | FORMED_FROM)
+      details: VARCHAR
+      target_label: VARCHAR
   crude_components: LIST<STRUCT>
     reaction_id: VARCHAR
     includes_workup: BOOLEAN
@@ -290,6 +295,11 @@ workups: LIST<STRUCT>
       texture: STRUCT
         type: VARCHAR  (UNSPECIFIED | CUSTOM | POWDER | CRYSTAL | OIL | AMORPHOUS_SOLID | FOAM | WAX | SEMI_SOLID | SOLID | LIQUID | GAS)
         details: VARCHAR
+      label: VARCHAR
+      relations: LIST<STRUCT>
+        type: VARCHAR  (UNSPECIFIED | CUSTOM | ENANTIOMER_OF | DIASTEREOMER_OF | DERIVATIVE_OF | DISSOLVED_IN | FORMED_FROM)
+        details: VARCHAR
+        target_label: VARCHAR
     crude_components: LIST<STRUCT>
       reaction_id: VARCHAR
       includes_workup: BOOLEAN
@@ -435,6 +445,11 @@ outcomes: LIST<STRUCT>
         texture: STRUCT
           type: VARCHAR  (UNSPECIFIED | CUSTOM | POWDER | CRYSTAL | OIL | AMORPHOUS_SOLID | FOAM | WAX | SEMI_SOLID | SOLID | LIQUID | GAS)
           details: VARCHAR
+        label: VARCHAR
+        relations: LIST<STRUCT>
+          type: VARCHAR  (UNSPECIFIED | CUSTOM | ENANTIOMER_OF | DIASTEREOMER_OF | DERIVATIVE_OF | DISSOLVED_IN | FORMED_FROM)
+          details: VARCHAR
+          target_label: VARCHAR
       percentage: STRUCT
         value: FLOAT
         precision: FLOAT
@@ -479,6 +494,11 @@ outcomes: LIST<STRUCT>
       description: VARCHAR
       format: VARCHAR
     reaction_role: VARCHAR  (UNSPECIFIED | REACTANT | REAGENT | SOLVENT | CATALYST | WORKUP | INTERNAL_STANDARD | AUTHENTIC_STANDARD | PRODUCT | BYPRODUCT | SIDE_PRODUCT)
+    label: VARCHAR
+    relations: LIST<STRUCT>
+      type: VARCHAR  (UNSPECIFIED | CUSTOM | ENANTIOMER_OF | DIASTEREOMER_OF | DERIVATIVE_OF | DISSOLVED_IN | FORMED_FROM)
+      details: VARCHAR
+      target_label: VARCHAR
   analyses: MAP<VARCHAR, STRUCT>
     type: VARCHAR  (UNSPECIFIED | CUSTOM | LC | GC | IR | NMR_1H | NMR_13C | NMR_OTHER | MP | UV | TLC | MS | HRMS | MSMS | WEIGHT | LCMS | GCMS | ELSD | CD | SFC | EPR | XRD | RAMAN | ED | OPTICAL_ROTATION | CAD)
     details: VARCHAR

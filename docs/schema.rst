@@ -165,6 +165,39 @@ yield quantification and confirmation of identity).
    :scale: 70
    :align: center
 
+Relations among compounds
+-------------------------
+
+A ``Compound`` or ``ProductCompound`` can state how it relates to another compound in
+the same reaction through its ``relations`` field: that it is the enantiomer or a
+diastereomer of another, a derivative made from it, dissolved in it before it was
+added, or formed from it in the vessel. The other compound is named by its ``label``,
+a name unique within the reaction that, like an analysis key, means nothing outside
+the cross-reference. Compound identifiers cannot serve, since two compounds in one
+reaction may share them.
+
+For example, an outcome reporting an enantiomeric excess can name the minor
+enantiomer that the excess is measured against:
+
+.. code-block::
+
+   products {
+     identifiers { type: SMILES value: "C[C@@H](O)c1ccccc1" }
+     is_desired_product: true
+     label: "major"
+     measurements {
+       analysis_key: "chiral hplc"
+       type: SELECTIVITY
+       selectivity { type: EE }
+       percentage { value: 92 }
+     }
+   }
+   products {
+     identifiers { type: SMILES value: "C[C@H](O)c1ccccc1" }
+     label: "minor"
+     relations { type: ENANTIOMER_OF target_label: "major" }
+   }
+
 Provenance
 ==========
 
@@ -303,6 +336,12 @@ CompoundPreparation
 
 * ``details`` must be specified if ``type`` is ``CUSTOM``.
 * If ``reaction_id`` is set, ``type`` must be ``SYNTHESIZED``.
+
+CompoundRelation
+================
+
+* Required fields: ``type``, ``target_label``.
+* ``details`` must be specified if ``type`` is ``CUSTOM``.
 
 Concentration
 =============
@@ -463,6 +502,9 @@ Reaction
 * A single input holding more than one ``REACTANT``, ``REAGENT``, or ``CATALYST``
   draws a suggestion to record separate additions as separate inputs; one input is
   acceptable when the order of addition is unknown.
+* Each ``label`` set on a ``Compound`` or ``ProductCompound`` must be unique within the
+  reaction, and the ``target_label`` of each ``CompoundRelation`` must match the label
+  of another compound in it.
 
 ReactionAnalysis
 ================
