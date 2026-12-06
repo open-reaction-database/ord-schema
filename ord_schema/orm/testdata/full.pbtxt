@@ -162,6 +162,13 @@ reactions {
       type: FUME_HOOD
       details: "30"
     }
+    features {
+      key: "164"
+      value {
+        string_value: "165"
+        description: "166"
+      }
+    }
   }
   conditions {
     temperature {
@@ -281,6 +288,13 @@ reactions {
         }
       }
     }
+    features {
+      key: "167"
+      value {
+        float_value: 168.0
+        description: "169"
+      }
+    }
     reflux: true
     ph: 78.0
     conditions_are_dynamic: false
@@ -391,6 +405,14 @@ reactions {
     }
     target_ph: 89.0
     is_automated: true
+    features {
+      key: "170"
+      value {
+        url: "171"
+        description: "172"
+        format: "173"
+      }
+    }
   }
   outcomes {
     reaction_time {
@@ -586,6 +608,13 @@ reactions {
         instrument_last_calibrated {
           value: "134"
         }
+      }
+    }
+    features {
+      key: "174"
+      value {
+        integer_value: 175
+        description: "176"
       }
     }
   }
