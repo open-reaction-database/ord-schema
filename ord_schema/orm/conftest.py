@@ -63,6 +63,13 @@ def postgres_fixture(request: pytest.FixtureRequest) -> PostgreSQLExecutor:
     also takes the cluster's ``TimeZone`` from it, so that is UTC wherever tests run.
 
     Set only while the cluster starts, so the test process keeps its own time zone.
+
+    Args:
+        request: Starts ``postgres_cluster`` while ``TZ`` is set, so initdb and the
+            server inherit it.
+
+    Returns:
+        The running cluster.
     """
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setenv("TZ", "UTC0")
