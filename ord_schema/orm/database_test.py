@@ -42,7 +42,27 @@ from ord_schema.orm.database import (
 )
 from ord_schema.orm.mappers import Mappers, to_proto
 from ord_schema.orm.public_mappers import DatasetMetadata
-from ord_schema.proto import reaction_pb2
+from ord_schema.proto import dataset_pb2, reaction_pb2
+
+
+def _first_reactions(count: int) -> dataset_pb2.Dataset:
+    """Returns the example dataset cut down to its first ``count`` reactions.
+
+    For a test that reads back one compound, or watches rows change, the other
+    reactions add nothing but the time it takes to ingest and derive them.
+
+    Args:
+        count: How many reactions to keep.
+
+    Returns:
+        The dataset, holding only those reactions.
+    """
+    dataset = load_dataset(
+        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
+        as_dataset=True,
+    )
+    del dataset.reactions[count:]
+    return dataset
 
 
 def test_orm(test_session):
@@ -325,10 +345,7 @@ def test_compound_smiles_fallback_without_stored_smiles(prepared_engine):
     exercises the session.get + to_proto + smiles_from_compound branch, which the
     standard fixture (every compound carries a SMILES) never reaches.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    dataset = _first_reactions(1)
     # Replace one compound's SMILES identifier with the equivalent InChI so only the
     # fallback (structure reconstruction from a non-SMILES identifier) can derive its
     # SMILES.
@@ -374,10 +391,7 @@ def test_underivable_compound_skips_reconstruction(prepared_engine, monkeypatch)
     otherwise a database of underivable compounds pays a full reconstruction pass for
     zero new rows on every re-run.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    dataset = _first_reactions(1)
     # Strip one compound down to a NAME-only identifier so it has no structural
     # identifier to derive a SMILES from; every other compound keeps its SMILES fast
     # path.
@@ -687,7 +701,7 @@ def _derived_smiles(session):
 
 
 def _derive_with_identifiers(prepared_engine, identifiers):
-    """Loads the example dataset with one compound's identifiers replaced, and derives.
+    """Loads the first reaction with one compound's identifiers replaced, and derives.
 
     Args:
         prepared_engine: Engine fixture.
@@ -696,10 +710,7 @@ def _derive_with_identifiers(prepared_engine, identifiers):
     Returns:
         The derived SMILES for that compound, or None if it got no derived row.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    dataset = _first_reactions(1)
     compound = next(
         component
         for reaction in dataset.reactions
@@ -761,10 +772,7 @@ def test_rederive_recomputes_a_stale_row(prepared_engine):
     The NOT EXISTS guards make a plain re-run cheap but blind to a row that already
     exists, which is what makes a derivation change invisible without this.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    dataset = _first_reactions(1)
     compound = next(
         component
         for reaction in dataset.reactions
@@ -801,7 +809,7 @@ def test_rederive_recomputes_a_stale_row(prepared_engine):
             assert _derived_smiles(session) == "c1ccccc1"
 
 
-def test_rederive_never_leaves_a_row_absent(prepared_engine):
+def test_rederive_never_leaves_a_row_absent(test_session):
     """Row counts hold steady across a rederive.
 
     This is the property that lets a rederive run against a live database: search
@@ -810,90 +818,68 @@ def test_rederive_never_leaves_a_row_absent(prepared_engine):
     delete-then-reinsert, so the check is that the update is in place -- the row keeps
     its identity while its value changes.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    session = test_session
     tables = (
         "derived.reaction_smiles",
         "derived.compound_smiles",
         "derived.product_compound_smiles",
     )
-    with Session(prepared_engine) as session:
-        with session.begin():
-            add_dataset(dataset, session)
-        with session.begin():
-            update_derived_tables(dataset.dataset_id, session)
 
-        def counts():
-            with session.begin():
-                return {
-                    table: session.execute(
-                        text(f"SELECT count(*) FROM {table}")  # noqa: S608  (constant)
-                    ).scalar_one()
-                    for table in tables
-                }
+    def counts():
+        with session.begin():
+            return {
+                table: session.execute(
+                    text(f"SELECT count(*) FROM {table}")  # noqa: S608  (constant)
+                ).scalar_one()
+                for table in tables
+            }
 
-        before = counts()
-        assert all(before.values()), before
-        # Corrupt a value, standing in for a row written by an earlier derivation.
-        with session.begin():
-            compound_id = session.execute(
-                text("SELECT compound_id FROM derived.compound_smiles LIMIT 1")
-            ).scalar_one()
-            session.execute(
-                text(
-                    "UPDATE derived.compound_smiles SET smiles = 'stale' "
-                    "WHERE compound_id = :id"
-                ),
-                {"id": compound_id},
-            )
-        with session.begin():
-            update_derived_tables(dataset.dataset_id, session, rederive=True)
-        assert counts() == before
-        with session.begin():
-            smiles = session.execute(
-                text(
-                    "SELECT smiles FROM derived.compound_smiles WHERE compound_id = :id"
-                ),
-                {"id": compound_id},
-            ).scalar_one()
-        assert smiles != "stale"
+    before = counts()
+    assert all(before.values()), before
+    # Corrupt a value, standing in for a row written by an earlier derivation.
+    with session.begin():
+        compound_id = session.execute(
+            text("SELECT compound_id FROM derived.compound_smiles LIMIT 1")
+        ).scalar_one()
+        session.execute(
+            text(
+                "UPDATE derived.compound_smiles SET smiles = 'stale' "
+                "WHERE compound_id = :id"
+            ),
+            {"id": compound_id},
+        )
+    with session.begin():
+        update_derived_tables("test_dataset", session, rederive=True)
+    assert counts() == before
+    with session.begin():
+        smiles = session.execute(
+            text("SELECT smiles FROM derived.compound_smiles WHERE compound_id = :id"),
+            {"id": compound_id},
+        ).scalar_one()
+    assert smiles != "stale"
 
 
-def test_rederive_is_a_no_op_when_nothing_changed(prepared_engine):
+def test_rederive_is_a_no_op_when_nothing_changed(test_session):
     # The DO UPDATE is conditional, so a rederive over an already-current database
     # touches no rows -- which is what keeps it cheap enough to run routinely.
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
-    with Session(prepared_engine) as session:
-        with session.begin():
-            add_dataset(dataset, session)
-        with session.begin():
-            update_derived_tables(dataset.dataset_id, session)
-        with session.begin():
-            update_rdkit_tables(dataset.dataset_id, session)
-        with session.begin():
-            update_rdkit_ids(dataset.dataset_id, session)
+    session = test_session
 
-        def link_counts():
-            with session.begin():
-                return session.execute(
-                    text(
-                        "SELECT count(rdkit_mol_id), "
-                        "count(*) FILTER (WHERE linked_smiles IS DISTINCT FROM smiles) "
-                        "FROM derived.compound_smiles"
-                    )
-                ).one()
-
-        before = link_counts()
-        assert before[0] > 0
+    def link_counts():
         with session.begin():
-            update_derived_tables(dataset.dataset_id, session, rederive=True)
-        # No value changed, so no row was handed back to the linking pass.
-        assert link_counts() == before
+            return session.execute(
+                text(
+                    "SELECT count(rdkit_mol_id), "
+                    "count(*) FILTER (WHERE linked_smiles IS DISTINCT FROM smiles) "
+                    "FROM derived.compound_smiles"
+                )
+            ).one()
+
+    before = link_counts()
+    assert before[0] > 0
+    with session.begin():
+        update_derived_tables("test_dataset", session, rederive=True)
+    # No value changed, so no row was handed back to the linking pass.
+    assert link_counts() == before
 
 
 class _LinkedTable(NamedTuple):
@@ -1227,10 +1213,10 @@ def test_rederive_drops_a_row_that_no_longer_derives(
     "derived" while holding nothing, which puts the entity behind the NOT EXISTS guard
     and stops any later pass from retrying it.
     """
-    dataset = load_dataset(
-        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
-        as_dataset=True,
-    )
+    # The patches below send every compound down the reconstruction path, which loads
+    # its message a row at a time, so the dataset is kept small: two reactions, since
+    # the first derives no reaction SMILES.
+    dataset = _first_reactions(2)
     with Session(prepared_engine) as session:
         with session.begin():
             add_dataset(dataset, session)
