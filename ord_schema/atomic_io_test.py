@@ -122,7 +122,7 @@ def test_atomic_path_swallows_missing_temp_on_exception(tmp_path):
 def test_atomic_path_raises_the_original_error_when_the_temp_cannot_be_removed(
     tmp_path, monkeypatch
 ):
-    """A temp that cannot be removed, as Windows refuses for an open file, stays put."""
+    """The original error propagates when the temp cannot be removed."""
     dest = (tmp_path / "out.bin").as_posix()
 
     def refuse_unlink(self, missing_ok=False):

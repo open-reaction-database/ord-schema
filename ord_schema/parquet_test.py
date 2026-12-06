@@ -668,7 +668,7 @@ def test_writer_close_propagates_flush_error(tmp_path):
 def test_writer_close_propagates_flush_error_when_the_temp_cannot_be_removed(
     tmp_path, monkeypatch
 ):
-    """A temp that cannot be removed, as Windows refuses for an open file, stays put."""
+    """The flush error propagates when the temp cannot be removed."""
     path = tmp_path / "ds.parquet"
     writer = dataset.DatasetWriter(path, name="n", description="d")
     writer.write(_make_reaction("ord-0000"))
