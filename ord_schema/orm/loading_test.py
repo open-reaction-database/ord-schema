@@ -39,38 +39,38 @@ _PBTXT_FIXTURE = str(
 _POOL_SIZE = 2
 
 
-@pytest.fixture(scope="module", name="module_pool")
-def module_pool_fixture() -> Iterator[ProcessPoolExecutor]:
-    """A worker pool that lives as long as this module's tests."""
-    with ProcessPoolExecutor(_POOL_SIZE) as pool:
-        yield pool
-
-
 @pytest.fixture(name="pooled")
-def pooled_fixture(
-    module_pool: ProcessPoolExecutor, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Runs every worker pool ``load_datasets`` starts on ``module_pool`` instead.
+def pooled_fixture(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Runs every worker pool ``load_datasets`` starts during the test on one pool.
 
     ``_run_parallel`` starts a pool per phase, and a sharded load runs several. Where
     workers are spawned rather than forked (macOS, Windows, and Linux from Python
     3.14), each one imports ``ord_schema.orm.loading`` and its dependencies before it
     runs anything, so that cost is paid per phase. Borrowing one pool pays it once per
-    module. Each phase still submits its own futures and waits on all of them before
-    the next, so the barriers between phases are the ones a fresh pool would give.
+    test. Each phase still submits its own futures and waits on all of them before the
+    next, so the barriers between phases are the ones a fresh pool would give.
+
+    The pool shuts down with the test, so no worker carries one test's state, or a
+    crash, into the next.
 
     Args:
-        module_pool: The pool to borrow.
         monkeypatch: Swaps the pool class ``_run_parallel`` instantiates.
+
+    Yields:
+        Nothing; the pool is in place until the test ends.
     """
+    with ProcessPoolExecutor(_POOL_SIZE) as pool:
 
-    def borrow(n_jobs: int) -> contextlib.AbstractContextManager[ProcessPoolExecutor]:
-        if n_jobs != _POOL_SIZE:
-            raise ValueError(f"pooled tests pass n_jobs={_POOL_SIZE}, not {n_jobs}")
-        # A null context, so leaving the phase does not shut the shared pool down.
-        return contextlib.nullcontext(module_pool)
+        def borrow(
+            n_jobs: int,
+        ) -> contextlib.AbstractContextManager[ProcessPoolExecutor]:
+            if n_jobs != _POOL_SIZE:
+                raise ValueError(f"pooled tests pass n_jobs={_POOL_SIZE}, not {n_jobs}")
+            # A null context, so leaving a phase does not shut the pool down.
+            return contextlib.nullcontext(pool)
 
-    monkeypatch.setattr(loading, "ProcessPoolExecutor", borrow)
+        monkeypatch.setattr(loading, "ProcessPoolExecutor", borrow)
+        yield
 
 
 def _write_parquet_dataset(
