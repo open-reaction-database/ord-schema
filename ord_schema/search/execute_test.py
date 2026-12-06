@@ -1568,7 +1568,9 @@ def test_a_source_edited_after_derivation_is_refused(corpus_dir, tmp_path):
         execute.PairingError, match=r"holds the source these projections restate"
     ) as raised:
         _with_sources(root)
-    assert str(root / "projections" / "ord_dataset-bb.parquet") in str(raised.value)
+    assert repr(str(root / "projections" / "ord_dataset-bb.parquet")) in str(
+        raised.value
+    )
 
 
 def test_a_missing_source_is_refused(corpus_dir, tmp_path):
@@ -1578,7 +1580,9 @@ def test_a_missing_source_is_refused(corpus_dir, tmp_path):
         execute.PairingError, match=r"holds the source these projections restate"
     ) as raised:
         _with_sources(root)
-    assert str(root / "projections" / "ord_dataset-aa.parquet") in str(raised.value)
+    assert repr(str(root / "projections" / "ord_dataset-aa.parquet")) in str(
+        raised.value
+    )
 
 
 def test_a_source_no_projection_restates_is_refused(corpus_dir, tmp_path):
@@ -1595,7 +1599,7 @@ def test_a_source_no_projection_restates_is_refused(corpus_dir, tmp_path):
     )
     with pytest.raises(execute.PairingError, match="no projection restates") as raised:
         _with_sources(root)
-    assert str(root / "data" / "ord_dataset-cc.parquet") in str(raised.value)
+    assert repr(str(root / "data" / "ord_dataset-cc.parquet")) in str(raised.value)
 
 
 def test_two_identical_sources_are_refused(corpus_dir, tmp_path):

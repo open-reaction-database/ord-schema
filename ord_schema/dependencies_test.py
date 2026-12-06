@@ -154,7 +154,7 @@ def _imports(path: pathlib.Path) -> set[str]:
     something this module's install has to declare; the profile owning the guarded
     module is where that one is checked.
     """
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     guarded = {
         node
         for statement in ast.walk(tree)

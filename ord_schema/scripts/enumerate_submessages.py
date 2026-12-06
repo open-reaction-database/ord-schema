@@ -60,7 +60,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(args: argparse.Namespace) -> None:
     """Extends a Reaction from a sub-message template and spreadsheet, then saves it."""
     reaction = message_helpers.load_message(args.reaction, reaction_pb2.Reaction)
-    template_string = pathlib.Path(args.template).read_text()
+    template_string = pathlib.Path(args.template).read_text(encoding="utf-8")
     df = templating.load_spreadsheet(args.spreadsheet)
     logger.info(
         "adding %d %s from %s and %s",

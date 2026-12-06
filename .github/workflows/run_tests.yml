@@ -33,13 +33,17 @@ permissions:
 jobs:
   test_ord_schema:
     strategy:
+      # A failure on one platform says nothing about the others, so it should not cancel them.
+      fail-fast: false
       matrix:
-        # Every Python version runs on Linux; macOS runners are a scarce shared queue, so macOS
-        # runs one.
+        # Every Python version runs on Linux; macOS and Windows runners are slower and macOS a
+        # scarce shared queue, so each runs one.
         os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         include:
           - os: macos-latest
+            python-version: "3.12"
+          - os: windows-latest
             python-version: "3.12"
     runs-on: ${{ matrix.os }}
     steps:
@@ -51,6 +55,9 @@ jobs:
       # the first build ever cached.
       - name: Compute weekly cache epoch
         id: cache-epoch
+        # Windows runs `run:` under PowerShell, where this line writes no output and the key
+        # loses its epoch.
+        shell: bash
         run: echo "value=$(date -u +%Y-%V)" >> "$GITHUB_OUTPUT"
       - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
         with:

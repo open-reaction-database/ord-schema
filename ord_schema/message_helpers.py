@@ -1323,8 +1323,10 @@ def load_message(
         )
     this_open = gzip.open if path.suffix == ".gz" else open
     input_format = _message_format(path)
-    mode = "rb" if input_format in _BINARY_FORMATS else "rt"
-    with this_open(path, mode) as f:
+    # Text formats are UTF-8 whatever the locale, as save_message writes them.
+    binary = input_format in _BINARY_FORMATS
+    mode, encoding = ("rb", None) if binary else ("rt", "utf-8")
+    with this_open(path, mode, encoding=encoding) as f:
         try:
             if input_format == MessageFormat.JSON:
                 return json_format.Parse(f.read(), message_type())

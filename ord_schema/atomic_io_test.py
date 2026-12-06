@@ -16,6 +16,7 @@
 import os
 import pathlib
 import stat
+import sys
 
 import pytest
 
@@ -34,6 +35,13 @@ def _write(path: str, data: bytes) -> None:
 
 def _mode(path: str | os.PathLike[str]) -> int:
     return stat.S_IMODE(pathlib.Path(path).stat().st_mode)
+
+
+# os.chmod on Windows sets only the read-only flag, and a file's mode reads back as
+# 0o666 or 0o444, so the permission bits these tests check do not exist there.
+_POSIX_MODES = pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows files have no permission bits"
+)
 
 
 # 0o000 pins the base mode, 0o022 is the common default, and 0o077 leaves only
@@ -111,6 +119,23 @@ def test_atomic_path_swallows_missing_temp_on_exception(tmp_path):
     assert sorted(q.name for q in pathlib.Path(tmp_path).iterdir()) == []
 
 
+def test_atomic_path_raises_the_original_error_when_the_temp_cannot_be_removed(
+    tmp_path, monkeypatch
+):
+    """The original error propagates when the temp cannot be removed."""
+    dest = (tmp_path / "out.bin").as_posix()
+
+    def refuse_unlink(self, missing_ok=False):
+        raise PermissionError("in use")
+
+    # (abort-on-exception test: the multi-statement body in the context is under test)
+    with pytest.raises(RuntimeError, match="boom"), atomic_io.atomic_path(dest) as tmp:  # noqa: PT012
+        _write(tmp, b"partial")
+        monkeypatch.setattr(pathlib.Path, "unlink", refuse_unlink)
+        raise RuntimeError("boom")
+    assert not pathlib.Path(dest).exists()
+
+
 def test_atomic_path_unique_temps_for_concurrent_callers(tmp_path):
     """Overlapping atomic_path contexts on the same destination get distinct temps."""
     dest = (tmp_path / "out.bin").as_posix()
@@ -118,6 +143,7 @@ def test_atomic_path_unique_temps_for_concurrent_callers(tmp_path):
         assert tmp1 != tmp2
 
 
+@_POSIX_MODES
 def test_atomic_path_gives_a_new_file_the_mode_open_would(tmp_path, umask):
     """The published file gets 0o666 masked by the umask, like open(path, "w")."""
     reference = tmp_path / "reference.bin"
@@ -129,6 +155,7 @@ def test_atomic_path_gives_a_new_file_the_mode_open_would(tmp_path, umask):
     assert _mode(dest) == _mode(reference) == 0o666 & ~umask
 
 
+@_POSIX_MODES
 def test_atomic_path_keeps_an_existing_destinations_permissions(tmp_path, umask):
     dest = (tmp_path / "out.bin").as_posix()
     _write(dest, b"old")
@@ -139,6 +166,7 @@ def test_atomic_path_keeps_an_existing_destinations_permissions(tmp_path, umask)
     assert _mode(dest) == 0o604
 
 
+@_POSIX_MODES
 def test_atomic_path_keeps_a_private_files_new_contents_private(tmp_path, umask):
     """A 0o600 file's replacement is never readable by others, whatever the umask."""
     dest = (tmp_path / "out.bin").as_posix()
@@ -152,6 +180,7 @@ def test_atomic_path_keeps_a_private_files_new_contents_private(tmp_path, umask)
     assert _mode(dest) == 0o600
 
 
+@_POSIX_MODES
 def test_atomic_path_does_not_carry_setuid_onto_new_content(tmp_path):
     dest = (tmp_path / "out.bin").as_posix()
     _write(dest, b"old")
@@ -161,6 +190,7 @@ def test_atomic_path_does_not_carry_setuid_onto_new_content(tmp_path):
     assert _mode(dest) == 0o750
 
 
+@_POSIX_MODES
 def test_atomic_path_keeps_permissions_when_the_writer_replaces_the_temp(tmp_path):
     """Permissions are copied at publish, after a writer that recreated the temp."""
     dest = (tmp_path / "out.bin").as_posix()
@@ -179,7 +209,6 @@ def test_atomic_path_writes_through_a_symlinked_destination(tmp_path):
     (tmp_path / "real").mkdir()
     target = tmp_path / "real" / "out.bin"
     _write(target.as_posix(), b"old")
-    target.chmod(0o640)
     link = tmp_path / "link.bin"
     link.symlink_to(pathlib.Path("real") / "out.bin")
     with atomic_io.atomic_path(link) as tmp:
@@ -189,12 +218,24 @@ def test_atomic_path_writes_through_a_symlinked_destination(tmp_path):
     assert link.is_symlink()
     assert link.readlink() == pathlib.Path("real") / "out.bin"
     assert _read(target.as_posix()) == b"new"
-    assert _mode(target) == 0o640
     assert sorted(q.name for q in tmp_path.iterdir()) == ["link.bin", "real"]
     assert sorted(q.name for q in target.parent.iterdir()) == ["out.bin"]
 
 
-def test_atomic_path_creates_the_target_of_a_dangling_symlink(tmp_path, umask):
+@_POSIX_MODES
+def test_atomic_path_keeps_a_symlinked_targets_permissions(tmp_path):
+    (tmp_path / "real").mkdir()
+    target = tmp_path / "real" / "out.bin"
+    _write(target.as_posix(), b"old")
+    target.chmod(0o640)
+    link = tmp_path / "link.bin"
+    link.symlink_to(pathlib.Path("real") / "out.bin")
+    with atomic_io.atomic_path(link) as tmp:
+        _write(tmp, b"new")
+    assert _mode(target) == 0o640
+
+
+def test_atomic_path_creates_the_target_of_a_dangling_symlink(tmp_path):
     (tmp_path / "real").mkdir()
     target = tmp_path / "real" / "out.bin"
     link = tmp_path / "link.bin"
@@ -203,6 +244,18 @@ def test_atomic_path_creates_the_target_of_a_dangling_symlink(tmp_path, umask):
         _write(tmp, b"new")
     assert link.is_symlink()
     assert _read(target.as_posix()) == b"new"
+
+
+@_POSIX_MODES
+def test_atomic_path_gives_a_dangling_symlinks_target_the_mode_open_would(
+    tmp_path, umask
+):
+    (tmp_path / "real").mkdir()
+    target = tmp_path / "real" / "out.bin"
+    link = tmp_path / "link.bin"
+    link.symlink_to(target)
+    with atomic_io.atomic_path(link) as tmp:
+        _write(tmp, b"new")
     assert _mode(target) == 0o666 & ~umask
 
 
@@ -224,8 +277,9 @@ def test_atomic_path_leaves_a_symlinked_destination_alone_on_exception(tmp_path)
 def test_atomic_path_removes_temp_when_the_rename_fails(tmp_path):
     dest = tmp_path / "out.bin"
     dest.mkdir()
+    # POSIX refuses the rename with IsADirectoryError, Windows with PermissionError.
     with (
-        pytest.raises(IsADirectoryError, match="Is a directory"),
+        pytest.raises(OSError, match=r"Is a directory|Access is denied"),
         atomic_io.atomic_path(dest) as tmp,
     ):
         _write(tmp, b"new")
@@ -240,8 +294,8 @@ def test_create_temp_skips_a_taken_name(tmp_path, monkeypatch):
     taken = tmp_path / "out.bin.taken.tmp"
     _write(taken.as_posix(), b"another writer")
     temp, destination = atomic_io.create_temp(tmp_path / "out.bin")
-    assert temp == (tmp_path / "out.bin.fresh.tmp").as_posix()
-    assert destination == (tmp_path / "out.bin").as_posix()
+    assert temp == os.fspath(tmp_path / "out.bin.fresh.tmp")
+    assert destination == os.fspath(tmp_path / "out.bin")
     assert _read(temp) == b""
     assert _read(taken.as_posix()) == b"another writer"
 
@@ -265,4 +319,4 @@ def test_create_temp_returns_absolute_paths(tmp_path, monkeypatch):
     temp, destination = atomic_io.create_temp("out.bin")
     assert pathlib.Path(temp).is_absolute()
     assert pathlib.Path(temp).parent == tmp_path
-    assert destination == (tmp_path / "out.bin").as_posix()
+    assert destination == os.fspath(tmp_path / "out.bin")

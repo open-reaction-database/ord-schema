@@ -153,7 +153,7 @@ def validate_datasets(
         if errors:
             all_errors.extend(f"{filename}: {error}" for error in errors)
             if write_errors:
-                with pathlib.Path(f"{filename}.error").open("w") as f:
+                with pathlib.Path(f"{filename}.error").open("w", encoding="utf-8") as f:
                     f.writelines(f"{error}\n" for error in errors)
     # NOTE(kearnes): We run validation for all datasets before exiting if there
     # are errors.

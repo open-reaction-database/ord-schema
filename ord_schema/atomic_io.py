@@ -18,7 +18,8 @@ partial files never appear at a destination path on crash, exception, or interru
 The temp is private while it is written, and the published file ends up as
 ``open(path, "w")`` would leave it: a new file gets the umask-default mode, an
 existing one keeps its permission bits, and a symlinked ``path`` is written through
-to its target.
+to its target. On Windows, where ``os.chmod`` sets only the read-only flag, that flag
+is the one permission that applies, and the temp is not private.
 """
 
 import contextlib
@@ -160,6 +161,8 @@ def atomic_path(path: str | os.PathLike[str]) -> Iterator[str]:
         yield tmp
         publish_temp(tmp, destination)
     except BaseException:
-        with contextlib.suppress(FileNotFoundError):
+        # Any OSError, so the error being unwound is the one that propagates: Windows
+        # refuses to remove a file that is still open.
+        with contextlib.suppress(OSError):
             pathlib.Path(tmp).unlink()
         raise
