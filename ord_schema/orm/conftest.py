@@ -46,9 +46,27 @@ _SERIAL = itertools.count(1)
 _PREPARED = "template_prepared"
 _LOADED = "template_loaded"
 
-# The cluster every database in this session lives in: initialized in a temporary
-# directory, started on a free port, stopped and removed at the end of the session.
-postgres = factories.postgresql_proc()
+# Initialized in a temporary directory, started on a free port, stopped and removed at
+# the end of the session. Tests reach it through ``postgres`` below.
+postgres_cluster = factories.postgresql_proc()
+
+
+@pytest.fixture(scope="session", name="postgres")
+def postgres_fixture(request: pytest.FixtureRequest) -> PostgreSQLExecutor:
+    """The cluster every database in this session lives in, started with ``TZ=UTC0``.
+
+    The first molecule RDKit parses in a server process builds its periodic table, and
+    on macOS that constructs a ``std::locale`` whose ``strftime`` calls each reload the
+    system time zone file while ``TZ`` is unset. Every connection is a new server
+    process and nearly every test opens one, so the cluster gets a POSIX ``TZ`` that
+    names its offset outright and leaves no file to load. On every platform, initdb
+    also takes the cluster's ``TimeZone`` from it, so that is UTC wherever tests run.
+
+    Set only while the cluster starts, so the test process keeps its own time zone.
+    """
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("TZ", "UTC0")
+        return request.getfixturevalue("postgres_cluster")
 
 
 def _url(postgres: PostgreSQLExecutor, database: str) -> str:
