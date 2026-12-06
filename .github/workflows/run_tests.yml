@@ -55,6 +55,9 @@ jobs:
       # the first build ever cached.
       - name: Compute weekly cache epoch
         id: cache-epoch
+        # Windows runs `run:` under PowerShell, where this line writes no output and the key
+        # loses its epoch.
+        shell: bash
         run: echo "value=$(date -u +%Y-%V)" >> "$GITHUB_OUTPUT"
       - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
         with:
