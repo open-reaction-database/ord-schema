@@ -632,5 +632,23 @@ reactions {
     }
   }
   reaction_id: "full reaction"
+  in_situ_species {
+    type: ACTIVE_CATALYST
+    details: "164"
+    compound {
+      identifiers {
+        type: SMILES
+        value: "CC(C)c1cc(C(C)C)c(-c2ccccc2P(->[Pd])(C2CCCCC2)C2CCCCC2)c(C(C)C)c1"
+      }
+      features {
+        key: "165"
+        value {
+          float_value: 166.0
+          description: "167"
+        }
+      }
+    }
+    is_observed: false
+  }
 }
 dataset_id: "3"

@@ -16,6 +16,7 @@
 import re
 
 import pytest
+from google.protobuf import text_format
 
 from ord_schema import message_helpers, validations
 from ord_schema.proto import dataset_pb2, reaction_pb2
@@ -1998,3 +1999,164 @@ def test_validate_datasets(tmp_path):
             {str(bad_path): bad}, write_errors=True, options=options
         )
     assert bad_path.with_suffix(".pbtxt.error").exists()
+
+
+# A Buchwald-Hartwig amination with the catalyst formed in situ: palladium(II) acetate
+# and XPhos are added as separate inputs, and the monoligated Pd(0) complex they are
+# proposed to form is recorded once, at the reaction level, with its descriptors.
+_IN_SITU_SPECIES_EXAMPLE = """
+inputs {
+  key: "palladium source"
+  value {
+    components {
+      identifiers { type: SMILES value: "CC(=O)[O-].CC(=O)[O-].[Pd+2]" }
+      identifiers { type: NAME value: "palladium(II) acetate" }
+      amount { moles { value: 0.02 units: MILLIMOLE } }
+      reaction_role: CATALYST
+    }
+    addition_order: 1
+  }
+}
+inputs {
+  key: "ligand"
+  value {
+    components {
+      identifiers {
+        type: SMILES
+        value: "CC(C)c1cc(C(C)C)c(-c2ccccc2P(C2CCCCC2)C2CCCCC2)c(C(C)C)c1"
+      }
+      identifiers { type: NAME value: "XPhos" }
+      amount { moles { value: 0.04 units: MILLIMOLE } }
+      reaction_role: CATALYST
+    }
+    addition_order: 1
+  }
+}
+inputs {
+  key: "substrates"
+  value {
+    components {
+      identifiers { type: SMILES value: "Cc1ccc(Br)cc1" }
+      amount { moles { value: 1 units: MILLIMOLE } }
+      reaction_role: REACTANT
+      is_limiting: true
+    }
+    components {
+      identifiers { type: SMILES value: "C1COCCN1" }
+      amount { moles { value: 1.2 units: MILLIMOLE } }
+      reaction_role: REACTANT
+    }
+    components {
+      identifiers { type: SMILES value: "CC(C)(C)[O-].[Na+]" }
+      amount { moles { value: 1.4 units: MILLIMOLE } }
+      reaction_role: REAGENT
+    }
+    components {
+      identifiers { type: SMILES value: "Cc1ccccc1" }
+      amount { volume { value: 2 units: MILLILITER } }
+      reaction_role: SOLVENT
+    }
+    addition_order: 2
+  }
+}
+in_situ_species {
+  type: ACTIVE_CATALYST
+  details: "Monoligated Pd(0), proposed to form by reduction of Pd(OAc)2"
+  compound {
+    identifiers {
+      type: SMILES
+      value: "CC(C)c1cc(C(C)C)c(-c2ccccc2P(->[Pd])(C2CCCCC2)C2CCCCC2)c(C(C)C)c1"
+    }
+    identifiers { type: NAME value: "XPhos-Pd(0)" }
+    features {
+      key: "molecular weight"
+      value { float_value: 583.15 description: "RDKit Descriptors.MolWt" }
+    }
+    features {
+      key: "optimized geometry"
+      value {
+        url: "https://example.com/xphos-pd0.xyz"
+        description: "Geometry optimized by DFT"
+        format: "xyz"
+      }
+    }
+  }
+  is_observed: false
+}
+outcomes {
+  products {
+    identifiers { type: SMILES value: "Cc1ccc(N2CCOCC2)cc1" }
+    is_desired_product: true
+    reaction_role: PRODUCT
+    measurements {
+      analysis_key: "isolated"
+      type: YIELD
+      percentage { value: 91 }
+    }
+  }
+  analyses {
+    key: "isolated"
+    value { type: WEIGHT }
+  }
+}
+"""
+
+
+def _in_situ_species_example() -> reaction_pb2.Reaction:
+    return text_format.Parse(_IN_SITU_SPECIES_EXAMPLE, reaction_pb2.Reaction())
+
+
+def test_in_situ_species_example_is_valid():
+    output = _run_validation(_in_situ_species_example(), raise_on_error=True)
+    assert output.errors == []
+    assert output.warnings == []
+
+
+def test_in_situ_species_are_not_reaction_inputs():
+    # The species is what the inputs form, not something added, so the reaction SMILES
+    # carries the palladium source and the ligand it came from and not the complex.
+    reaction_smiles = message_helpers.generate_reaction_smiles(
+        _in_situ_species_example()
+    )
+    assert "->[Pd]" not in reaction_smiles
+    assert "[Pd+2]" in reaction_smiles
+
+
+@pytest.mark.parametrize(
+    ("species", "expected"),
+    [
+        (
+            reaction_pb2.InSituSpecies(type="ACTIVE_CATALYST"),
+            "InSituSpecies requires compound",
+        ),
+        (
+            reaction_pb2.InSituSpecies(
+                compound={"identifiers": [{"type": "SMILES", "value": "[Pd]"}]}
+            ),
+            "requires `type` to be set",
+        ),
+        (
+            reaction_pb2.InSituSpecies(
+                type="CUSTOM",
+                compound={"identifiers": [{"type": "SMILES", "value": "[Pd]"}]},
+            ),
+            "has type CUSTOM but details field is empty",
+        ),
+    ],
+)
+def test_bad_in_situ_species(species, expected):
+    with pytest.raises(validations.ValidationError, match=re.escape(expected)):
+        _run_validation(species)
+
+
+def test_an_in_situ_species_compound_needs_identifiers():
+    message = _in_situ_species_example()
+    message.in_situ_species[0].compound.ClearField("identifiers")
+    with pytest.raises(
+        validations.ValidationError,
+        match=re.escape(
+            "Reaction.in_situ_species[0].compound: Compounds must have at least one "
+            "identifier"
+        ),
+    ):
+        _run_validation(message)

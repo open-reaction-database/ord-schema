@@ -552,15 +552,17 @@ def delete_dataset(dataset_id: str, session: Session) -> None:
 
 
 # The derived/RDKit passes scope to a dataset by walking from a compound up to
-# ord.reaction, but ord.compound hangs off three parents, so no single join reaches all
+# ord.reaction, but ord.compound hangs off four parents, so no single join reaches all
 # of them:
 #   * a reaction input (reaction_input.reaction_id set);
 #   * a workup input (that reaction_input has reaction_id NULL, reaction_workup_id set);
-#   * a product measurement (compound.reaction_input_id NULL) -- authentic standards.
+#   * a product measurement -- authentic standards;
+#   * an in-situ species.
 # Callers UNION the paths rather than joining through COALESCE of the parent keys, which
 # is not sargable and would keep the planner off the foreign-key indexes. The paths are
-# disjoint (a compound sets exactly one of reaction_input_id/product_measurement_id; a
-# reaction_input belongs to a reaction xor a workup), so UNION ALL never double-counts.
+# disjoint (a compound sets exactly one of reaction_input_id, product_measurement_id and
+# in_situ_species_id; a reaction_input belongs to a reaction xor a workup), so UNION ALL
+# never double-counts.
 _COMPOUND_REACTION_JOINS: tuple[str, ...] = (
     """
     JOIN ord.reaction_input ON ord.compound.reaction_input_id = ord.reaction_input.id
@@ -580,6 +582,10 @@ _COMPOUND_REACTION_JOINS: tuple[str, ...] = (
     JOIN ord.reaction_outcome
         ON ord.product_compound.reaction_outcome_id = ord.reaction_outcome.id
     JOIN ord.reaction ON ord.reaction_outcome.reaction_id = ord.reaction.id
+    """,
+    """
+    JOIN ord.in_situ_species ON ord.compound.in_situ_species_id = ord.in_situ_species.id
+    JOIN ord.reaction ON ord.in_situ_species.reaction_id = ord.reaction.id
     """,
 )
 

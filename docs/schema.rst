@@ -37,7 +37,7 @@ Protobuf binary formats.
 The ``Reaction`` message
 ************************
 
-Every reaction in the ORD is defined by a ``Reaction`` message containing ten
+Every reaction in the ORD is defined by a ``Reaction`` message containing eleven
 fields (comments have been removed from the `definition <https://github.com/Open-Reaction-Database/ord-schema/blob/main/proto/ord-schema/proto/reaction.proto>`__
 for clarity):
 
@@ -54,6 +54,7 @@ for clarity):
      repeated ReactionOutcome outcomes = 8;
      ReactionProvenance provenance = 9;
      string reaction_id = 10;
+     repeated InSituSpecies in_situ_species = 11;
    }
 
 Graphically, the ``Reaction`` message has a hierarchy of submessages
@@ -164,6 +165,44 @@ yield quantification and confirmation of identity).
 .. image:: images/outcome_detail.png
    :scale: 70
    :align: center
+
+In-situ species
+===============
+
+A list of ``InSituSpecies`` messages for species formed in the reaction vessel rather
+than added to it: an active catalyst assembled from a metal source and a ligand, a
+reagent generated in situ, or an intermediate. Each wraps a ``Compound``, so it carries
+identifiers (a ``MOLBLOCK`` for a complex a SMILES cannot state well), computed
+descriptors in ``features``, and any characterization in ``analyses``. The species
+belongs to the reaction rather than to an input because it can form from several
+inputs; the inputs themselves stay in ``inputs`` as they were added.
+
+For example, a palladium-catalyzed amination run with palladium(II) acetate and XPhos
+added as separate inputs can record the monoligated Pd(0) complex they are proposed to
+form:
+
+.. code-block::
+
+   in_situ_species {
+     type: ACTIVE_CATALYST
+     details: "Monoligated Pd(0), proposed to form by reduction of Pd(OAc)2"
+     compound {
+       identifiers {
+         type: SMILES
+         value: "CC(C)c1cc(C(C)C)c(-c2ccccc2P(->[Pd])(C2CCCCC2)C2CCCCC2)c(C(C)C)c1"
+       }
+       identifiers { type: NAME value: "XPhos-Pd(0)" }
+       features {
+         key: "optimized geometry"
+         value {
+           url: "https://example.com/xphos-pd0.xyz"
+           description: "Geometry optimized by DFT"
+           format: "xyz"
+         }
+       }
+     }
+     is_observed: false
+   }
 
 Provenance
 ==========
@@ -394,6 +433,12 @@ IlluminationConditions
 IlluminationType
 ================
 
+* ``details`` must be specified if ``type`` is ``CUSTOM``.
+
+InSituSpecies
+=============
+
+* Required fields: ``type``, ``compound``.
 * ``details`` must be specified if ``type`` is ``CUSTOM``.
 
 Length
