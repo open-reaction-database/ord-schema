@@ -113,12 +113,15 @@ jobs:
 
   test_notebooks:
     strategy:
+      fail-fast: false
       matrix:
-        # Every Python version on Linux, one on macOS (see test_ord_schema).
+        # Every Python version on Linux, one each on macOS and Windows (see test_ord_schema).
         os: ["ubuntu-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         include:
           - os: macos-latest
+            python-version: "3.12"
+          - os: windows-latest
             python-version: "3.12"
     runs-on: ${{ matrix.os }}
     steps:
