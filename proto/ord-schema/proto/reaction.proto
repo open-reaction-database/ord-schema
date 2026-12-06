@@ -1114,6 +1114,65 @@ message Analysis {
   map<string, Data> data = 5;
   string instrument_manufacturer = 6;
   DateTime instrument_last_calibrated = 7;
+  // Peak list of a one-dimensional NMR spectrum, for an analysis of type
+  // NMR_1H, NMR_13C or NMR_OTHER. Structured results of other techniques, such
+  // as IR bands or HRMS ions, belong in sibling fields of their own.
+  NmrSpectrum nmr_spectrum = 8;
+}
+
+/**
+ * Peak list of a one-dimensional NMR spectrum, as reported in the
+ * characterization data of a publication, e.g.,
+ * "1H NMR (400 MHz, CDCl3) δ 7.26 (d, J = 8.0 Hz, 2H), 3.85 (s, 3H)".
+ * ord_schema.analytical.parse_nmr fills one from such text.
+ */
+message NmrSpectrum {
+  // Observed nucleus as mass number and element symbol, e.g., "1H", "13C" or
+  // "19F".
+  string nucleus = 1;
+  // Nuclei decoupled during acquisition, in the same form, e.g., "1H" for a
+  // 13C{1H} spectrum.
+  repeated string decoupled_nuclei = 2;
+  // Spectrometer frequency in MHz, as reported. Usually the frequency of the
+  // observed nucleus (e.g., 101 MHz for 13C on a 400 MHz instrument), though
+  // some reports give the instrument's 1H frequency for every nucleus.
+  optional float frequency_megahertz = 3;
+  // Solvent as reported, e.g., "CDCl3", "DMSO-d6" or "Chloroform-d".
+  string solvent = 4;
+  // Sample temperature.
+  Temperature temperature = 5;
+  repeated NmrPeak peaks = 6;
+  // The text the spectrum was read from, verbatim.
+  string text = 7;
+}
+
+message NmrPeak {
+  // Chemical shift in ppm of a peak reported at one position. A peak reported
+  // as a range, e.g., "7.30–7.20 (m, 5H)", sets the bounds below instead.
+  optional float chemical_shift = 1;
+  // Lower bound in ppm of a peak reported as a range.
+  optional float chemical_shift_minimum = 2;
+  // Upper bound in ppm of a peak reported as a range.
+  optional float chemical_shift_maximum = 3;
+  // Multiplicity in lowercase letter codes: s, d, t, q, p (quintet), sext,
+  // sept and m, run together for a multiplet of multiplets (e.g., "dd", "td").
+  // A "br " prefix marks a broad peak and "app " an apparent multiplicity
+  // (e.g., "br s", "app t"); "br" alone is a broad peak of unstated
+  // multiplicity. Spin systems keep their capitals, e.g., "ABq" or "AA'BB'".
+  string multiplicity = 4;
+  // Coupling constants, in the order reported.
+  repeated NmrCoupling couplings = 5;
+  // Number of nuclei the peak represents, e.g., 2 for "2H" or "2C".
+  optional float integration = 6;
+  // Assignment as reported, e.g., "OCH3" or "H-4".
+  string assignment = 7;
+}
+
+message NmrCoupling {
+  // Coupling constant in Hz.
+  optional float constant_hertz = 1;
+  // Label as reported when it says more than "J", e.g., "3JHH" or "JC-F".
+  string label = 2;
 }
 
 message ReactionProvenance {
