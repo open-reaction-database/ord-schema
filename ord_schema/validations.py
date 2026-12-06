@@ -1137,6 +1137,15 @@ def _validate_electrochemistry_conditions(
         )
 
 
+def _validate_mechanochemistry_conditions(
+    message: reaction_pb2.MechanochemistryConditions,
+    context: ValidationContext,
+) -> None:
+    """Validates MechanochemistryConditions type and ball count."""
+    _check_type_and_details(message, context)
+    _ensure_float_nonnegative(message, "number_of_balls", context)
+
+
 def _validate_reaction_workup(
     message: reaction_pb2.ReactionWorkup, context: ValidationContext
 ) -> None:
@@ -1619,6 +1628,7 @@ _VALIDATOR_SWITCH: dict[type, Callable[..., None]] = {
     reaction_pb2.ElectrochemistryConditions: _validate_electrochemistry_conditions,
     reaction_pb2.ElectrochemistryConditions.ElectrochemistryCell: _check_type_and_details,  # noqa: E501
     reaction_pb2.ElectrochemistryConditions.ElectrochemistryMeasurement: _skip_validation,  # noqa: E501
+    reaction_pb2.MechanochemistryConditions: _validate_mechanochemistry_conditions,
     reaction_pb2.FlowConditions: _check_type_and_details,
     reaction_pb2.FlowConditions.Tubing: _check_type_and_details,
     # Annotations
@@ -1650,6 +1660,9 @@ _VALIDATOR_SWITCH: dict[type, Callable[..., None]] = {
     reaction_pb2.Length: _validate_unit,
     reaction_pb2.Wavelength: _validate_unit,
     reaction_pb2.FlowRate: _validate_unit,
+    reaction_pb2.Force: _validate_unit,
+    reaction_pb2.Frequency: _validate_unit,
+    reaction_pb2.GravitationalAcceleration: _validate_unit,
     reaction_pb2.Percentage: _validate_percentage,
     reaction_pb2.FloatValue: _validate_float_value,
     reaction_pb2.Data: _validate_data,

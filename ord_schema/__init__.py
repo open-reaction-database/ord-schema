@@ -33,6 +33,7 @@ TypeDetailsMessage = (
     | reaction_pb2.FlowConditions
     | reaction_pb2.FlowConditions.Tubing
     | reaction_pb2.IlluminationConditions
+    | reaction_pb2.MechanochemistryConditions
     | reaction_pb2.PressureConditions.Atmosphere
     | reaction_pb2.PressureConditions.PressureMeasurement
     | reaction_pb2.PressureConditions.PressureControl
@@ -59,6 +60,9 @@ UnitMessage = (
     reaction_pb2.Concentration
     | reaction_pb2.Current
     | reaction_pb2.FlowRate
+    | reaction_pb2.Force
+    | reaction_pb2.Frequency
+    | reaction_pb2.GravitationalAcceleration
     | reaction_pb2.Length
     | reaction_pb2.Mass
     | reaction_pb2.Moles

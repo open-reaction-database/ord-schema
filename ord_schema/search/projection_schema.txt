@@ -89,7 +89,7 @@ inputs: MAP<VARCHAR, STRUCT>
   flow_rate_milliliters_per_minute: DOUBLE
   flow_rate_precision_milliliters_per_minute: DOUBLE
   addition_device: STRUCT
-    type: VARCHAR  (UNSPECIFIED | CUSTOM | NONE | SYRINGE | CANNULA | ADDITION_FUNNEL | PIPETTE | POSITIVE_DISPLACEMENT_PIPETTE | PISTON_PUMP | SYRINGE_PUMP | PERISTALTIC_PUMP)
+    type: VARCHAR  (UNSPECIFIED | CUSTOM | NONE | SYRINGE | CANNULA | ADDITION_FUNNEL | PIPETTE | POSITIVE_DISPLACEMENT_PIPETTE | PISTON_PUMP | SYRINGE_PUMP | PERISTALTIC_PUMP | SCOOP)
     details: VARCHAR
   addition_temperature_kelvin: DOUBLE
   addition_temperature_precision_kelvin: DOUBLE
@@ -98,7 +98,7 @@ inputs: MAP<VARCHAR, STRUCT>
     details: VARCHAR
 setup: STRUCT
   vessel: STRUCT
-    type: VARCHAR  (UNSPECIFIED | CUSTOM | ROUND_BOTTOM_FLASK | VIAL | WELL_PLATE | MICROWAVE_VIAL | TUBE | CONTINUOUS_STIRRED_TANK_REACTOR | PACKED_BED_REACTOR | NMR_TUBE | PRESSURE_FLASK | PRESSURE_REACTOR | ELECTROCHEMICAL_CELL)
+    type: VARCHAR  (UNSPECIFIED | CUSTOM | ROUND_BOTTOM_FLASK | VIAL | WELL_PLATE | MICROWAVE_VIAL | TUBE | CONTINUOUS_STIRRED_TANK_REACTOR | PACKED_BED_REACTOR | NMR_TUBE | PRESSURE_FLASK | PRESSURE_REACTOR | ELECTROCHEMICAL_CELL | BALL)
     details: VARCHAR
     material: STRUCT
       type: VARCHAR  (UNSPECIFIED | CUSTOM | GLASS | POLYPROPYLENE | PLASTIC | METAL | QUARTZ)
@@ -207,6 +207,30 @@ conditions: STRUCT
   ph: FLOAT
   conditions_are_dynamic: BOOLEAN
   details: VARCHAR
+  mechanochemistry: STRUCT
+    type: VARCHAR  (UNSPECIFIED | CUSTOM | TIP_ARRAY | BALL_MILL | HAND_GRIND | TWIN_SCREW | ANVIL_CELL | RESONANT_ACOUSTIC_MIXING)
+    details: VARCHAR
+    frequency_hertz: DOUBLE
+    frequency_precision_hertz: DOUBLE
+    force_newtons: DOUBLE
+    force_precision_newtons: DOUBLE
+    duration_seconds: DOUBLE
+    duration_precision_seconds: DOUBLE
+    ball_material: VARCHAR
+    cell_material: VARCHAR
+    number_of_balls: INTEGER
+    ball_radius_centimeters: DOUBLE
+    ball_radius_precision_centimeters: DOUBLE
+    cap_material: VARCHAR
+    g_force_standard_gravities: DOUBLE
+    g_force_precision_standard_gravities: DOUBLE
+    geometry: LIST<VARCHAR>
+    contact_size_centimeters: DOUBLE
+    contact_size_precision_centimeters: DOUBLE
+    model_name: VARCHAR
+    liquid_assisted: BOOLEAN
+    feed_rate_milliliters_per_minute: DOUBLE
+    feed_rate_precision_milliliters_per_minute: DOUBLE
 notes: STRUCT
   is_heterogeneous: BOOLEAN
   forms_precipitate: BOOLEAN
@@ -319,7 +343,7 @@ workups: LIST<STRUCT>
     flow_rate_milliliters_per_minute: DOUBLE
     flow_rate_precision_milliliters_per_minute: DOUBLE
     addition_device: STRUCT
-      type: VARCHAR  (UNSPECIFIED | CUSTOM | NONE | SYRINGE | CANNULA | ADDITION_FUNNEL | PIPETTE | POSITIVE_DISPLACEMENT_PIPETTE | PISTON_PUMP | SYRINGE_PUMP | PERISTALTIC_PUMP)
+      type: VARCHAR  (UNSPECIFIED | CUSTOM | NONE | SYRINGE | CANNULA | ADDITION_FUNNEL | PIPETTE | POSITIVE_DISPLACEMENT_PIPETTE | PISTON_PUMP | SYRINGE_PUMP | PERISTALTIC_PUMP | SCOOP)
       details: VARCHAR
     addition_temperature_kelvin: DOUBLE
     addition_temperature_precision_kelvin: DOUBLE

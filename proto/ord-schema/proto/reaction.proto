@@ -33,6 +33,16 @@ package ord;
  * enum that has them: one shared check reads 'type' and 'details' off any
  * message carrying them, and text format and the projection store value names
  * rather than numbers.
+ *
+ * Two ranges of enum values are set aside, and this schema assigns no value of
+ * its own in either:
+ *  - 1000 to 1999 for CMCCDB, the mechanochemistry fork of this schema
+ *    (https://github.com/Center-for-Mechanical-Control-of-Chem/cmccdb-schema).
+ *    A value this schema adopts from CMCCDB keeps the number CMCCDB gave it, so
+ *    datasets written under either schema decode the same way.
+ *  - 50000 to 99999 for local use, such as a group's own types in its private
+ *    datasets. These are the numbers protobuf sets aside for an organization's
+ *    own custom options.
  */
 message Reaction {
   repeated ReactionIdentifier identifiers = 1;
@@ -159,6 +169,7 @@ message ReactionInput {
       PISTON_PUMP = 8;
       SYRINGE_PUMP = 9;
       PERISTALTIC_PUMP = 10;
+      SCOOP = 11;  // Pre-calibrated volumetric scoop for dispensing solids.
     }
     AdditionDeviceType type = 1;
     // Specify, e.g., "gas-tight" for SYRINGE or cannula material.
@@ -437,6 +448,8 @@ message Vessel {
     PRESSURE_FLASK = 10;  // E.g., sealed tube
     PRESSURE_REACTOR = 11;  // High-pressure (e.g., Parr bomb reactor)
     ELECTROCHEMICAL_CELL = 12;
+    // Mechanochemistry; mirrors CMCCDB. See MechanochemistryConditions.
+    BALL = 13;
   }
   VesselType type = 1;
   // Include details such as "multi-neck" for ROUND_BOTTOM_FLASK,
@@ -555,6 +568,8 @@ message ReactionConditions {
   // A catch-all string field for providing more information about
   // the conditions (e.g., multiple stages)
   string details = 10;
+  // Mirrors CMCCDB, including the field number; see MechanochemistryConditions.
+  MechanochemistryConditions mechanochemistry = 100;
 }
 
 message TemperatureConditions {
@@ -729,6 +744,56 @@ message ElectrochemistryConditions {
     string details = 2;
   }
   ElectrochemistryCell cell = 9;
+}
+
+/**
+ * Mechanical energy put into a reaction, e.g. by ball milling, grinding or
+ * extrusion.
+ *
+ * Mirrors MechanochemistryConditions in the CMCCDB schema
+ * (https://github.com/Center-for-Mechanical-Control-of-Chem/cmccdb-schema/blob/cmcc/proto/reaction.proto),
+ * as do Force, Frequency, GravitationalAcceleration, Vessel.BALL and
+ * ReactionConditions.mechanochemistry. Check that schema before editing any of
+ * them, and keep their names and numbers the same as CMCCDB's, so datasets
+ * written under either schema read the same way.
+ */
+message MechanochemistryConditions {
+  enum MechanochemistryType {
+    UNSPECIFIED = 0;
+    CUSTOM = 1;
+    TIP_ARRAY = 2;
+    BALL_MILL = 3;
+    HAND_GRIND = 4;
+    TWIN_SCREW = 5;
+    ANVIL_CELL = 6;
+    RESONANT_ACOUSTIC_MIXING = 7;
+  }
+  MechanochemistryType type = 1;
+  string details = 2;
+  // Oscillation frequency, or for TWIN_SCREW the screw speed. Revolutions per
+  // minute go in Frequency.RPM.
+  optional Frequency frequency = 3;
+  optional Force force = 4;
+  optional Time duration = 5;
+  optional string ball_material = 6;
+  optional string cell_material = 7;
+  optional int32 number_of_balls = 8;
+  optional Length ball_radius = 9;
+  optional string cap_material = 10;
+  optional GravitationalAcceleration g_force = 11;
+  // Field 12 is CMCCDB's `repeated Length dimension`. It is not adopted, since
+  // the projection artifact has no column shape for a repeated united message;
+  // keep 12 free for it.
+
+  // Twin-screw segment geometries; experimental in CMCCDB.
+  repeated string geometry = 13;
+  optional Length contact_size = 14;
+  optional string model_name = 15;
+  // Liquid-assisted grinding; CMCCDB keeps it for its older datasets and
+  // templates.
+  optional bool liquid_assisted = 16;
+  // Volumetric feed rate of reagents, independent of the screw speed.
+  optional FlowRate feed_rate = 17;
 }
 
 message FlowConditions {
@@ -1171,6 +1236,41 @@ message Time {
   // Precision of the measurement (with the same units as `value`).
   optional float precision = 2;
   TimeUnit units = 3;
+}
+// Force, Frequency and GravitationalAcceleration mirror CMCCDB; see
+// MechanochemistryConditions.
+message Force {
+  enum ForceUnit {
+    UNSPECIFIED = 0;
+    NEWTON = 1;
+    MILLINEWTON = 2;
+  }
+  optional float value = 1;
+  // Precision of the measurement (with the same units as `value`).
+  optional float precision = 2;
+  ForceUnit units = 3;
+}
+message Frequency {
+  enum FrequencyUnit {
+    UNSPECIFIED = 0;
+    HERTZ = 1;
+    RPM = 2;  // Revolutions per minute; 60 RPM is 1 Hz.
+  }
+  optional float value = 1;
+  // Precision of the measurement (with the same units as `value`).
+  optional float precision = 2;
+  FrequencyUnit units = 3;
+}
+message GravitationalAcceleration {
+  enum GravitationalAccelerationUnit {
+    UNSPECIFIED = 0;
+    // Multiples of standard gravity, g0 = 9.80665 m/s^2.
+    STANDARD_GRAVITATIONAL_ACCELERATION = 1;
+  }
+  optional float value = 1;
+  // Precision of the measurement (with the same units as `value`).
+  optional float precision = 2;
+  GravitationalAccelerationUnit units = 3;
 }
 message Mass {
   enum MassUnit {

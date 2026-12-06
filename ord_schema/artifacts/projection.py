@@ -153,6 +153,9 @@ ARTIFACT = "projection"
 _CANONICAL_UNITS: dict[str, tuple[str, str]] = {
     "Current": ("A", "amperes"),
     "FlowRate": ("mL/min", "milliliters_per_minute"),
+    "Force": ("N", "newtons"),
+    "Frequency": ("Hz", "hertz"),
+    "GravitationalAcceleration": ("g0", "standard_gravities"),
     "Length": ("cm", "centimeters"),
     "Mass": ("g", "grams"),
     "Moles": ("mol", "moles"),
