@@ -1322,19 +1322,19 @@ class ReactionProvenance(_message.Message):
     def __init__(self, experimenter: _Optional[_Union[Person, _Mapping]] = ..., city: _Optional[str] = ..., experiment_start: _Optional[_Union[DateTime, _Mapping]] = ..., doi: _Optional[str] = ..., patent: _Optional[str] = ..., publication_url: _Optional[str] = ..., record_created: _Optional[_Union[RecordEvent, _Mapping]] = ..., record_modified: _Optional[_Iterable[_Union[RecordEvent, _Mapping]]] = ..., reaction_metadata: _Optional[_Mapping[str, Data]] = ..., is_mined: bool = ..., primary_source: _Optional[_Union[Publication, _Mapping]] = ..., extraction_details: _Optional[_Union[ExtractionDetails, _Mapping]] = ..., additional_sources: _Optional[_Iterable[_Union[Publication, _Mapping]]] = ...) -> None: ...
 
 class Publication(_message.Message):
-    __slots__ = ["doi", "patent", "url", "location", "authors", "publication_date", "details", "organizations", "role"]
-    class RoleType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ["doi", "patent", "url", "location", "authors", "publication_date", "details", "organizations", "relation_to_primary_source"]
+    class RelationType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
         __slots__ = []
-        UNSPECIFIED: _ClassVar[Publication.RoleType]
-        CUSTOM: _ClassVar[Publication.RoleType]
-        OTHER_VERSION: _ClassVar[Publication.RoleType]
-        SAME_TEXT: _ClassVar[Publication.RoleType]
-        DATA_SOURCE: _ClassVar[Publication.RoleType]
-    UNSPECIFIED: Publication.RoleType
-    CUSTOM: Publication.RoleType
-    OTHER_VERSION: Publication.RoleType
-    SAME_TEXT: Publication.RoleType
-    DATA_SOURCE: Publication.RoleType
+        UNSPECIFIED: _ClassVar[Publication.RelationType]
+        CUSTOM: _ClassVar[Publication.RelationType]
+        OTHER_VERSION: _ClassVar[Publication.RelationType]
+        SAME_TEXT: _ClassVar[Publication.RelationType]
+        DATA_SOURCE: _ClassVar[Publication.RelationType]
+    UNSPECIFIED: Publication.RelationType
+    CUSTOM: Publication.RelationType
+    OTHER_VERSION: Publication.RelationType
+    SAME_TEXT: Publication.RelationType
+    DATA_SOURCE: Publication.RelationType
     DOI_FIELD_NUMBER: _ClassVar[int]
     PATENT_FIELD_NUMBER: _ClassVar[int]
     URL_FIELD_NUMBER: _ClassVar[int]
@@ -1343,7 +1343,7 @@ class Publication(_message.Message):
     PUBLICATION_DATE_FIELD_NUMBER: _ClassVar[int]
     DETAILS_FIELD_NUMBER: _ClassVar[int]
     ORGANIZATIONS_FIELD_NUMBER: _ClassVar[int]
-    ROLE_FIELD_NUMBER: _ClassVar[int]
+    RELATION_TO_PRIMARY_SOURCE_FIELD_NUMBER: _ClassVar[int]
     doi: str
     patent: str
     url: str
@@ -1352,8 +1352,8 @@ class Publication(_message.Message):
     publication_date: DateTime
     details: str
     organizations: _containers.RepeatedScalarFieldContainer[str]
-    role: Publication.RoleType
-    def __init__(self, doi: _Optional[str] = ..., patent: _Optional[str] = ..., url: _Optional[str] = ..., location: _Optional[str] = ..., authors: _Optional[_Iterable[_Union[Person, _Mapping]]] = ..., publication_date: _Optional[_Union[DateTime, _Mapping]] = ..., details: _Optional[str] = ..., organizations: _Optional[_Iterable[str]] = ..., role: _Optional[_Union[Publication.RoleType, str]] = ...) -> None: ...
+    relation_to_primary_source: Publication.RelationType
+    def __init__(self, doi: _Optional[str] = ..., patent: _Optional[str] = ..., url: _Optional[str] = ..., location: _Optional[str] = ..., authors: _Optional[_Iterable[_Union[Person, _Mapping]]] = ..., publication_date: _Optional[_Union[DateTime, _Mapping]] = ..., details: _Optional[str] = ..., organizations: _Optional[_Iterable[str]] = ..., relation_to_primary_source: _Optional[_Union[Publication.RelationType, str]] = ...) -> None: ...
 
 class ExtractionDetails(_message.Message):
     __slots__ = ["details", "confidence", "confidence_details", "is_human_reviewed"]

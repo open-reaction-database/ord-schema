@@ -557,7 +557,7 @@ provenance: STRUCT
       utc_offset_minutes: SMALLINT
     details: VARCHAR
     organizations: LIST<VARCHAR>
-    role: VARCHAR  (UNSPECIFIED | CUSTOM | OTHER_VERSION | SAME_TEXT | DATA_SOURCE)
+    relation_to_primary_source: VARCHAR  (UNSPECIFIED | CUSTOM | OTHER_VERSION | SAME_TEXT | DATA_SOURCE)
   extraction_details: STRUCT
     details: VARCHAR
     confidence: FLOAT
@@ -579,7 +579,7 @@ provenance: STRUCT
       utc_offset_minutes: SMALLINT
     details: VARCHAR
     organizations: LIST<VARCHAR>
-    role: VARCHAR  (UNSPECIFIED | CUSTOM | OTHER_VERSION | SAME_TEXT | DATA_SOURCE)
+    relation_to_primary_source: VARCHAR  (UNSPECIFIED | CUSTOM | OTHER_VERSION | SAME_TEXT | DATA_SOURCE)
 reaction_id: VARCHAR
 dataset_id: VARCHAR
 first_commit: STRUCT

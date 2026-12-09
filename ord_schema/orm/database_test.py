@@ -94,7 +94,8 @@ def test_repeated_scalars_round_trip(prepared_engine):
     # The comma, braces and quotes are syntax in a PostgreSQL array literal.
     provenance.primary_source.organizations.extend(["Assignee A", 'B, {C} "D"'])
     provenance.additional_sources.add(
-        role=reaction_pb2.Publication.OTHER_VERSION, organizations=["Assignee E"]
+        relation_to_primary_source=reaction_pb2.Publication.OTHER_VERSION,
+        organizations=["Assignee E"],
     )
     with Session(prepared_engine) as session:
         add_dataset(dataset, session)

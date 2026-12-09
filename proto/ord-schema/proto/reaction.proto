@@ -1188,9 +1188,9 @@ message Publication {
   // which author they belong to. Leave empty when each author's organization
   // is recorded in Person.organization.
   repeated string organizations = 8;
-  // How an additional source relates to the record. Leave unset on
-  // primary_source.
-  enum RoleType {
+  // How an additional source relates to primary_source. Leave unset on
+  // primary_source itself.
+  enum RelationType {
     UNSPECIFIED = 0;
     CUSTOM = 1;  // Explain the relationship in details.
     // Another version of the same publication, e.g. the preprint of an
@@ -1205,7 +1205,7 @@ message Publication {
     // only source goes in ReactionProvenance.primary_source instead.
     DATA_SOURCE = 4;
   }
-  RoleType role = 9;
+  RelationType relation_to_primary_source = 9;
 }
 
 /**
