@@ -1285,7 +1285,7 @@ class Analysis(_message.Message):
     def __init__(self, type: _Optional[_Union[Analysis.AnalysisType, str]] = ..., details: _Optional[str] = ..., chmo_id: _Optional[int] = ..., is_of_isolated_species: bool = ..., data: _Optional[_Mapping[str, Data]] = ..., instrument_manufacturer: _Optional[str] = ..., instrument_last_calibrated: _Optional[_Union[DateTime, _Mapping]] = ...) -> None: ...
 
 class ReactionProvenance(_message.Message):
-    __slots__ = ["experimenter", "city", "experiment_start", "doi", "patent", "publication_url", "record_created", "record_modified", "reaction_metadata", "is_mined", "primary_source", "extraction", "additional_sources"]
+    __slots__ = ["experimenter", "city", "experiment_start", "doi", "patent", "publication_url", "record_created", "record_modified", "reaction_metadata", "is_mined", "primary_source", "extraction_details", "additional_sources"]
     class ReactionMetadataEntry(_message.Message):
         __slots__ = ["key", "value"]
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -1304,7 +1304,7 @@ class ReactionProvenance(_message.Message):
     REACTION_METADATA_FIELD_NUMBER: _ClassVar[int]
     IS_MINED_FIELD_NUMBER: _ClassVar[int]
     PRIMARY_SOURCE_FIELD_NUMBER: _ClassVar[int]
-    EXTRACTION_FIELD_NUMBER: _ClassVar[int]
+    EXTRACTION_DETAILS_FIELD_NUMBER: _ClassVar[int]
     ADDITIONAL_SOURCES_FIELD_NUMBER: _ClassVar[int]
     experimenter: Person
     city: str
@@ -1317,9 +1317,9 @@ class ReactionProvenance(_message.Message):
     reaction_metadata: _containers.MessageMap[str, Data]
     is_mined: bool
     primary_source: Publication
-    extraction: ExtractionMetadata
+    extraction_details: ExtractionDetails
     additional_sources: _containers.RepeatedCompositeFieldContainer[Publication]
-    def __init__(self, experimenter: _Optional[_Union[Person, _Mapping]] = ..., city: _Optional[str] = ..., experiment_start: _Optional[_Union[DateTime, _Mapping]] = ..., doi: _Optional[str] = ..., patent: _Optional[str] = ..., publication_url: _Optional[str] = ..., record_created: _Optional[_Union[RecordEvent, _Mapping]] = ..., record_modified: _Optional[_Iterable[_Union[RecordEvent, _Mapping]]] = ..., reaction_metadata: _Optional[_Mapping[str, Data]] = ..., is_mined: bool = ..., primary_source: _Optional[_Union[Publication, _Mapping]] = ..., extraction: _Optional[_Union[ExtractionMetadata, _Mapping]] = ..., additional_sources: _Optional[_Iterable[_Union[Publication, _Mapping]]] = ...) -> None: ...
+    def __init__(self, experimenter: _Optional[_Union[Person, _Mapping]] = ..., city: _Optional[str] = ..., experiment_start: _Optional[_Union[DateTime, _Mapping]] = ..., doi: _Optional[str] = ..., patent: _Optional[str] = ..., publication_url: _Optional[str] = ..., record_created: _Optional[_Union[RecordEvent, _Mapping]] = ..., record_modified: _Optional[_Iterable[_Union[RecordEvent, _Mapping]]] = ..., reaction_metadata: _Optional[_Mapping[str, Data]] = ..., is_mined: bool = ..., primary_source: _Optional[_Union[Publication, _Mapping]] = ..., extraction_details: _Optional[_Union[ExtractionDetails, _Mapping]] = ..., additional_sources: _Optional[_Iterable[_Union[Publication, _Mapping]]] = ...) -> None: ...
 
 class Publication(_message.Message):
     __slots__ = ["doi", "patent", "url", "location", "authors", "publication_date", "details", "organizations", "role"]
@@ -1355,7 +1355,7 @@ class Publication(_message.Message):
     role: Publication.RoleType
     def __init__(self, doi: _Optional[str] = ..., patent: _Optional[str] = ..., url: _Optional[str] = ..., location: _Optional[str] = ..., authors: _Optional[_Iterable[_Union[Person, _Mapping]]] = ..., publication_date: _Optional[_Union[DateTime, _Mapping]] = ..., details: _Optional[str] = ..., organizations: _Optional[_Iterable[str]] = ..., role: _Optional[_Union[Publication.RoleType, str]] = ...) -> None: ...
 
-class ExtractionMetadata(_message.Message):
+class ExtractionDetails(_message.Message):
     __slots__ = ["details", "confidence", "confidence_details", "is_human_reviewed"]
     DETAILS_FIELD_NUMBER: _ClassVar[int]
     CONFIDENCE_FIELD_NUMBER: _ClassVar[int]

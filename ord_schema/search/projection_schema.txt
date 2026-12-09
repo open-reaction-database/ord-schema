@@ -558,7 +558,7 @@ provenance: STRUCT
     details: VARCHAR
     organizations: LIST<VARCHAR>
     role: VARCHAR  (UNSPECIFIED | CUSTOM | OTHER_VERSION | SAME_TEXT | DATA_SOURCE)
-  extraction: STRUCT
+  extraction_details: STRUCT
     details: VARCHAR
     confidence: FLOAT
     confidence_details: VARCHAR

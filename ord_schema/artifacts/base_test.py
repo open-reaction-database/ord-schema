@@ -763,7 +763,7 @@ def test_a_schema_bump_makes_every_artifact_stale(tmp_path, monkeypatch):
 # --force where the stamps still read current) and published in place.
 _GOLDEN_SCHEMA_VERSION = "2"
 _GOLDEN_OUTPUT = {
-    "projection": "dd1d70eefeb9c5bb5ee5ac3f7c39a08d0d3828348ff6ecccd82b6b084b54906d",
+    "projection": "0443ded18b4a35aa56bb40596340ea7f12dfc8bdc4126784b5aeba9ea5e5c898",
     "structures": "f281e64eebe1cafc3294454bd312b532a8cca5cfecc9ae20d973aa396313282e",
     "arrivals": "d30f6710e8fbf5f2b1d11793c4de66b8d7b3bc3195e9fd83771627ad78f0d432",
     "pivot": "62b5342ebb80ddaf613b7349ad21c75fad60e0f7861905e8e379e7fdd64bd0ec",
