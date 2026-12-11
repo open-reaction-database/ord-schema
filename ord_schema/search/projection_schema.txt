@@ -128,6 +128,14 @@ setup: STRUCT
   environment: STRUCT
     type: VARCHAR  (UNSPECIFIED | CUSTOM | FUME_HOOD | BENCH_TOP | GLOVE_BOX | GLOVE_BAG)
     details: VARCHAR
+  features: MAP<VARCHAR, STRUCT>
+    float_value: FLOAT
+    integer_value: INTEGER
+    bytes_value: BLOB
+    string_value: VARCHAR
+    url: VARCHAR
+    description: VARCHAR
+    format: VARCHAR
 conditions: STRUCT
   temperature: STRUCT
     control: STRUCT
@@ -207,6 +215,14 @@ conditions: STRUCT
   ph: FLOAT
   conditions_are_dynamic: BOOLEAN
   details: VARCHAR
+  features: MAP<VARCHAR, STRUCT>
+    float_value: FLOAT
+    integer_value: INTEGER
+    bytes_value: BLOB
+    string_value: VARCHAR
+    url: VARCHAR
+    description: VARCHAR
+    format: VARCHAR
 notes: STRUCT
   is_heterogeneous: BOOLEAN
   forms_precipitate: BOOLEAN
@@ -360,6 +376,14 @@ workups: LIST<STRUCT>
       rpm: INTEGER
   target_ph: FLOAT
   is_automated: BOOLEAN
+  features: MAP<VARCHAR, STRUCT>
+    float_value: FLOAT
+    integer_value: INTEGER
+    bytes_value: BLOB
+    string_value: VARCHAR
+    url: VARCHAR
+    description: VARCHAR
+    format: VARCHAR
 outcomes: LIST<STRUCT>
   reaction_time_seconds: DOUBLE
   reaction_time_precision_seconds: DOUBLE
@@ -496,6 +520,14 @@ outcomes: LIST<STRUCT>
     instrument_last_calibrated: STRUCT
       timestamp: DATE
       utc_offset_minutes: SMALLINT
+  features: MAP<VARCHAR, STRUCT>
+    float_value: FLOAT
+    integer_value: INTEGER
+    bytes_value: BLOB
+    string_value: VARCHAR
+    url: VARCHAR
+    description: VARCHAR
+    format: VARCHAR
 provenance: STRUCT
   experimenter: STRUCT
     username: VARCHAR

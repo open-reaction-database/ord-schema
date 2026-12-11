@@ -868,6 +868,20 @@ class TestMessagesToDataFrame:
                 ),
                 {'children["a"].value': 1.2, 'children["b"].value': 3.4},
             ),
+            (
+                reaction_pb2.Reaction(
+                    setup={"features": {"plate": {"string_value": "A1"}}},
+                    conditions={"features": {"power": {"float_value": 1.5}}},
+                    workups=[{"features": {"method": {"url": "https://example.com"}}}],
+                    outcomes=[{"features": {"balance": {"integer_value": 2}}}],
+                ),
+                {
+                    'setup.features["plate"].string_value': "A1",
+                    'conditions.features["power"].float_value': 1.5,
+                    'workups[0].features["method"].url': "https://example.com",
+                    'outcomes[0].features["balance"].integer_value': 2,
+                },
+            ),
         ],
     )
     def test_message_to_row(self, message, expected):
