@@ -466,6 +466,40 @@ def test_redaction_empties_what_a_person_typed_not_only_the_question(tmp_path):
     assert outcomes == [("answered",)]
 
 
+def test_redaction_empties_the_decline_reason_and_the_error(tmp_path):
+    # The model's reason for declining and the error that ended an ask are free text
+    # that can quote the question, so redaction empties them with it.
+    sink = nl_log.JsonlSink(tmp_path / "day.jsonl")
+    sink.write(
+        nl_log.event(
+            _ask(
+                record_id="0001",
+                outcome=nl_log.Outcome.DECLINED,
+                declined_reason="cannot compare mesityl yields",
+            )
+        )
+    )
+    sink.write(
+        nl_log.event(
+            _ask(
+                record_id="0002",
+                outcome=nl_log.Outcome.UNRESOLVED_COMPOUND,
+                error="unknown compound 'frobnicane'",
+            )
+        )
+    )
+    folded = tmp_path / "2026-08.parquet"
+    nl_log.compact(str(tmp_path / "*.jsonl"), folded, redact=True)
+    rows = nl_log.read(
+        str(folded),
+        statement="SELECT outcome, declined_reason, error FROM log ORDER BY record_id",
+    ).fetchall()
+    assert rows == [("declined", None, None), ("unresolved_compound", None, None)]
+    text = folded.read_bytes().decode("utf-8", "replace")
+    assert "mesityl" not in text
+    assert "frobnicane" not in text
+
+
 def test_a_day_holding_only_feedback_still_compacts(tmp_path):
     # A real partition for a deployment where somebody left a thumb on a day nobody
     # asked anything, so the ask columns redaction empties are not in it.

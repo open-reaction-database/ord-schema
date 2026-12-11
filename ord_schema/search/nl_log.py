@@ -662,11 +662,12 @@ def read(
 
 
 # What ``redact`` empties: every column holding free text. A reader's thumb comment and
-# a maintainer's label note are as free-form as the question is, and a column named on
-# an ask is not the only place text arrives. The translation, the resolved names, and
-# the structures are deliberately not here: they are what reproduce the rows the log
-# declines to store, and they are bounded and structured where free text is neither.
-_FREE_TEXT = ("question", "answer_text", "comment", "note")
+# a maintainer's label note are as free-form as the question is, and so are the model's
+# reason for declining and the error that ended an ask, either of which can quote the
+# question. The translation, the resolved names, and the structures are deliberately not
+# here: they are what reproduce the rows the log declines to store, and they are bounded
+# and structured where free text is neither.
+_FREE_TEXT = ("question", "answer_text", "declined_reason", "error", "comment", "note")
 
 
 def compact(
