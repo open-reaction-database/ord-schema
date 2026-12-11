@@ -33,6 +33,7 @@ TypeDetailsMessage = (
     | reaction_pb2.FlowConditions
     | reaction_pb2.FlowConditions.Tubing
     | reaction_pb2.IlluminationConditions
+    | reaction_pb2.InSituSpecies
     | reaction_pb2.PressureConditions.Atmosphere
     | reaction_pb2.PressureConditions.PressureMeasurement
     | reaction_pb2.PressureConditions.PressureControl

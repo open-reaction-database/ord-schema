@@ -60,6 +60,9 @@ message Reaction {
   ReactionProvenance provenance = 9;
   // Official ID for this reaction in the Open Reaction Database.
   string reaction_id = 10;
+  // Species formed in the reaction vessel rather than added to it, such as an
+  // active catalyst assembled from a metal source and a ligand.
+  repeated InSituSpecies in_situ_species = 11;
 }
 
 /**
@@ -781,6 +784,43 @@ message ReactionNotes {
   string safety_notes = 8;
   // Overflow field for full procedure details
   string procedure_details = 9;
+}
+
+/**
+ * A species formed in the reaction vessel rather than added to it: a catalyst
+ * or reagent generated in situ, or an intermediate. The compounds it forms from
+ * stay in Reaction.inputs as they were added; this records what they are
+ * understood to form, so the species and its descriptors can be used directly
+ * rather than inferred from the inputs.
+ *
+ * It belongs to the reaction rather than to an input because it can form from
+ * several inputs, e.g. a palladium source and a phosphine added separately.
+ */
+message InSituSpecies {
+  enum InSituSpeciesType {
+    UNSPECIFIED = 0;
+    CUSTOM = 1;
+    // The species that turns over in the catalytic cycle, e.g. an L-Pd(0)
+    // complex formed from Pd(OAc)2 and a phosphine ligand.
+    ACTIVE_CATALYST = 2;
+    // A reagent generated in the vessel and consumed by the reaction, e.g. LDA
+    // from n-butyllithium and diisopropylamine.
+    ACTIVE_REAGENT = 3;
+    // A species on the path from reactants to products that is neither of the
+    // above, e.g. the imine in a reductive amination.
+    INTERMEDIATE = 4;
+  }
+  // The part the species plays; leave compound.reaction_role unset.
+  InSituSpeciesType type = 1;
+  // How the species was assigned, e.g. "proposed from the mechanism" or
+  // "observed by 31P NMR".
+  string details = 2;
+  // The species itself. Computed descriptors go in compound.features and its
+  // characterization in this reaction in compound.analyses. Set compound.amount
+  // only to the amount formed, where that is known or assumed.
+  Compound compound = 3;
+  // Whether the species was observed in this reaction rather than proposed.
+  optional bool is_observed = 4;
 }
 
 message ReactionObservation {

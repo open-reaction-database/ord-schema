@@ -382,6 +382,38 @@ def test_compound_smiles_fallback_without_stored_smiles(prepared_engine):
     assert fallback_smiles == [expected], fallback_smiles
 
 
+def test_in_situ_species_compound_is_derived_and_linked(prepared_engine):
+    """An in-situ species' compound gets a derived SMILES and an RDKit link.
+
+    The derived and RDKit passes reach a compound only through a join path to its
+    reaction, so a parent with no path leaves its compounds out of structure search.
+    """
+    dataset = load_dataset(
+        pathlib.Path(__file__).parent / "testdata" / "ord-nielsen-example.pbtxt",
+        as_dataset=True,
+    )
+    species = dataset.reactions[0].in_situ_species.add(
+        type=reaction_pb2.InSituSpecies.ACTIVE_CATALYST
+    )
+    species.compound.identifiers.add(
+        type=reaction_pb2.CompoundIdentifier.SMILES, value="[Pd]"
+    )
+    with Session(prepared_engine) as session:
+        with session.begin():
+            add_dataset(dataset, session)
+        with session.begin():
+            update_derived_data(dataset.dataset_id, session)
+        rows = session.execute(
+            text(
+                "SELECT cs.smiles, cs.rdkit_mol_id IS NOT NULL "
+                "FROM derived.compound_smiles cs "
+                "JOIN ord.compound c ON c.id = cs.compound_id "
+                "WHERE c.in_situ_species_id IS NOT NULL"
+            )
+        ).all()
+    assert [tuple(row) for row in rows] == [("[Pd]", True)], rows
+
+
 def test_underivable_compound_skips_reconstruction(prepared_engine, monkeypatch):
     """A compound with only non-structural identifiers is not reconstructed each run.
 

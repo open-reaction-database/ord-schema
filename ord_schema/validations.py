@@ -1007,6 +1007,15 @@ def _validate_compound(
     _validate_compound_identifiers(message, context)
 
 
+def _validate_in_situ_species(
+    message: reaction_pb2.InSituSpecies, context: ValidationContext
+) -> None:
+    """Validates InSituSpecies type/details and that it holds a compound."""
+    _check_type_and_details(message, context)
+    if not message.HasField("compound"):
+        context.error("InSituSpecies requires compound")
+
+
 def _validate_compound_preparation(
     message: reaction_pb2.CompoundPreparation, context: ValidationContext
 ) -> None:
@@ -1597,6 +1606,7 @@ _VALIDATOR_SWITCH: dict[type, Callable[..., None]] = {
     reaction_pb2.CompoundPreparation: _validate_compound_preparation,
     reaction_pb2.CompoundIdentifier: _validate_compound_identifier,
     reaction_pb2.Compound.Source: _skip_validation,
+    reaction_pb2.InSituSpecies: _validate_in_situ_species,
     # Setup
     reaction_pb2.Vessel: _check_type_and_details,
     reaction_pb2.VesselMaterial: _check_type_and_details,

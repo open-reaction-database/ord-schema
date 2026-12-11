@@ -51,7 +51,7 @@ def _project(tmp_path, reactions=None) -> pathlib.Path:
 
 def test_structure_columns_cover_every_compound_location():
     columns = structures._structure_columns()
-    # Compounds sit in four places; the two beyond inputs and products are easy to
+    # Compounds sit in five places; the three beyond inputs and products are easy to
     # overlook, which is why the columns are walked from the schema rather than listed.
     for prefix in (
         "inputs.key_value.value.components",
@@ -59,6 +59,7 @@ def test_structure_columns_cover_every_compound_location():
         "outcomes.list.element.products",
         "outcomes.list.element.products.list.element.measurements.list.element"
         ".authentic_standard",
+        "in_situ_species.list.element.compound",
     ):
         assert f"{prefix}.list.element.smiles" in columns or (
             f"{prefix}.smiles" in columns

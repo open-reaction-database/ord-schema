@@ -7,7 +7,7 @@ from typing import ClassVar as _ClassVar, Iterable as _Iterable, Mapping as _Map
 DESCRIPTOR: _descriptor.FileDescriptor
 
 class Reaction(_message.Message):
-    __slots__ = ["identifiers", "inputs", "setup", "conditions", "notes", "observations", "workups", "outcomes", "provenance", "reaction_id"]
+    __slots__ = ["identifiers", "inputs", "setup", "conditions", "notes", "observations", "workups", "outcomes", "provenance", "reaction_id", "in_situ_species"]
     class InputsEntry(_message.Message):
         __slots__ = ["key", "value"]
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -25,6 +25,7 @@ class Reaction(_message.Message):
     OUTCOMES_FIELD_NUMBER: _ClassVar[int]
     PROVENANCE_FIELD_NUMBER: _ClassVar[int]
     REACTION_ID_FIELD_NUMBER: _ClassVar[int]
+    IN_SITU_SPECIES_FIELD_NUMBER: _ClassVar[int]
     identifiers: _containers.RepeatedCompositeFieldContainer[ReactionIdentifier]
     inputs: _containers.MessageMap[str, ReactionInput]
     setup: ReactionSetup
@@ -35,7 +36,8 @@ class Reaction(_message.Message):
     outcomes: _containers.RepeatedCompositeFieldContainer[ReactionOutcome]
     provenance: ReactionProvenance
     reaction_id: str
-    def __init__(self, identifiers: _Optional[_Iterable[_Union[ReactionIdentifier, _Mapping]]] = ..., inputs: _Optional[_Mapping[str, ReactionInput]] = ..., setup: _Optional[_Union[ReactionSetup, _Mapping]] = ..., conditions: _Optional[_Union[ReactionConditions, _Mapping]] = ..., notes: _Optional[_Union[ReactionNotes, _Mapping]] = ..., observations: _Optional[_Iterable[_Union[ReactionObservation, _Mapping]]] = ..., workups: _Optional[_Iterable[_Union[ReactionWorkup, _Mapping]]] = ..., outcomes: _Optional[_Iterable[_Union[ReactionOutcome, _Mapping]]] = ..., provenance: _Optional[_Union[ReactionProvenance, _Mapping]] = ..., reaction_id: _Optional[str] = ...) -> None: ...
+    in_situ_species: _containers.RepeatedCompositeFieldContainer[InSituSpecies]
+    def __init__(self, identifiers: _Optional[_Iterable[_Union[ReactionIdentifier, _Mapping]]] = ..., inputs: _Optional[_Mapping[str, ReactionInput]] = ..., setup: _Optional[_Union[ReactionSetup, _Mapping]] = ..., conditions: _Optional[_Union[ReactionConditions, _Mapping]] = ..., notes: _Optional[_Union[ReactionNotes, _Mapping]] = ..., observations: _Optional[_Iterable[_Union[ReactionObservation, _Mapping]]] = ..., workups: _Optional[_Iterable[_Union[ReactionWorkup, _Mapping]]] = ..., outcomes: _Optional[_Iterable[_Union[ReactionOutcome, _Mapping]]] = ..., provenance: _Optional[_Union[ReactionProvenance, _Mapping]] = ..., reaction_id: _Optional[str] = ..., in_situ_species: _Optional[_Iterable[_Union[InSituSpecies, _Mapping]]] = ...) -> None: ...
 
 class ReactionIdentifier(_message.Message):
     __slots__ = ["type", "details", "value", "is_mapped"]
@@ -958,6 +960,30 @@ class ReactionNotes(_message.Message):
     safety_notes: str
     procedure_details: str
     def __init__(self, is_heterogeneous: bool = ..., forms_precipitate: bool = ..., is_exothermic: bool = ..., offgasses: bool = ..., is_sensitive_to_moisture: bool = ..., is_sensitive_to_oxygen: bool = ..., is_sensitive_to_light: bool = ..., safety_notes: _Optional[str] = ..., procedure_details: _Optional[str] = ...) -> None: ...
+
+class InSituSpecies(_message.Message):
+    __slots__ = ["type", "details", "compound", "is_observed"]
+    class InSituSpeciesType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+        __slots__ = []
+        UNSPECIFIED: _ClassVar[InSituSpecies.InSituSpeciesType]
+        CUSTOM: _ClassVar[InSituSpecies.InSituSpeciesType]
+        ACTIVE_CATALYST: _ClassVar[InSituSpecies.InSituSpeciesType]
+        ACTIVE_REAGENT: _ClassVar[InSituSpecies.InSituSpeciesType]
+        INTERMEDIATE: _ClassVar[InSituSpecies.InSituSpeciesType]
+    UNSPECIFIED: InSituSpecies.InSituSpeciesType
+    CUSTOM: InSituSpecies.InSituSpeciesType
+    ACTIVE_CATALYST: InSituSpecies.InSituSpeciesType
+    ACTIVE_REAGENT: InSituSpecies.InSituSpeciesType
+    INTERMEDIATE: InSituSpecies.InSituSpeciesType
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    DETAILS_FIELD_NUMBER: _ClassVar[int]
+    COMPOUND_FIELD_NUMBER: _ClassVar[int]
+    IS_OBSERVED_FIELD_NUMBER: _ClassVar[int]
+    type: InSituSpecies.InSituSpeciesType
+    details: str
+    compound: Compound
+    is_observed: bool
+    def __init__(self, type: _Optional[_Union[InSituSpecies.InSituSpeciesType, str]] = ..., details: _Optional[str] = ..., compound: _Optional[_Union[Compound, _Mapping]] = ..., is_observed: bool = ...) -> None: ...
 
 class ReactionObservation(_message.Message):
     __slots__ = ["time", "comment", "image"]
