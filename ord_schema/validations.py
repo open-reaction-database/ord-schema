@@ -743,16 +743,23 @@ def _validate_reaction(
     if options.require_provenance:
         if not message.HasField("provenance"):
             context.error("Reaction requires provenance")
+    provenance = message.provenance
+    source = provenance.primary_source
+    # The deprecated provenance fields still count, for records written before
+    # primary_source.
     if not (
-        message.provenance.doi
-        or message.provenance.patent
-        or message.provenance.publication_url
+        source.doi
+        or source.patent
+        or source.url
+        or provenance.doi
+        or provenance.patent
+        or provenance.publication_url
     ):
         # Only a suggestion: an unpublished dataset, such as an ELN export, has no
         # source to give yet.
         context.info(
-            "Suggestion: add a doi, patent, or publication_url to the reaction "
-            "provenance"
+            "Suggestion: add a doi, patent, or url to the reaction provenance's "
+            "primary_source"
         )
 
 
@@ -912,6 +919,11 @@ _TEXTURE_TO_STATE = {
     reaction_pb2.Texture.AMORPHOUS_SOLID: _StateOfMatter.SOLID,
     reaction_pb2.Texture.SEMI_SOLID: _StateOfMatter.SOLID,
     reaction_pb2.Texture.SOLID: _StateOfMatter.SOLID,
+    reaction_pb2.Texture.SOLUTION: _StateOfMatter.LIQUID,
+    reaction_pb2.Texture.EMULSION: _StateOfMatter.LIQUID,
+    # A suspension holds both a solid and a liquid, so no one state fits it.
+    reaction_pb2.Texture.SUSPENSION: None,
+    reaction_pb2.Texture.GUM: _StateOfMatter.SOLID,
 }
 
 
@@ -1635,6 +1647,8 @@ _VALIDATOR_SWITCH: dict[type, Callable[..., None]] = {
     reaction_pb2.Analysis: _validate_analysis,
     # Metadata
     reaction_pb2.ReactionProvenance: _validate_reaction_provenance,
+    reaction_pb2.Publication: _skip_validation,
+    reaction_pb2.ExtractionDetails: _skip_validation,
     reaction_pb2.RecordEvent: _validate_record_event,
     reaction_pb2.Person: _validate_person,
     # Units

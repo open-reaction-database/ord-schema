@@ -749,7 +749,7 @@ def test_a_schema_bump_makes_every_artifact_stale(tmp_path, monkeypatch):
     for artifact, path in paths.items():
         _write(path, _valid_metadata(**{"ord.artifact": artifact}))
         assert base.is_current(path, artifact, "0" * 32), artifact
-    monkeypatch.setattr(base, "ARTIFACT_SCHEMA_VERSION", "2")
+    monkeypatch.setattr(base, "ARTIFACT_SCHEMA_VERSION", "next")
     for artifact, path in paths.items():
         assert not base.is_current(path, artifact, "0" * 32), artifact
 
@@ -761,12 +761,12 @@ def test_a_schema_bump_makes_every_artifact_stale(tmp_path, monkeypatch):
 # reader of the pinned schema would misread bumps ARTIFACT_SCHEMA_VERSION. One it
 # reads correctly -- a normalization fixed, a column added -- is derived again (with
 # --force where the stamps still read current) and published in place.
-_GOLDEN_SCHEMA_VERSION = "1"
+_GOLDEN_SCHEMA_VERSION = "2"
 _GOLDEN_OUTPUT = {
-    "projection": "9f4168ec2afac0e7cc50b020a637cb390498873cfb3a1c3b532f13889f34cb3b",
+    "projection": "93db36b68fe4a356d3a2a14992ac262592c1120a3df5a597ba883bc4cc07d284",
     "structures": "f281e64eebe1cafc3294454bd312b532a8cca5cfecc9ae20d973aa396313282e",
     "arrivals": "d30f6710e8fbf5f2b1d11793c4de66b8d7b3bc3195e9fd83771627ad78f0d432",
-    "pivot": "8155eec71b3026d13454141922164018f5f3a350c15a96e22dbdb394f3356dbf",
+    "pivot": "cb682887e154bf90a67ca226277b8a96d94ebb59f9660a81fd7abed163d26308",
     "occurrences": "d0617c0972b1c054c5f4507760cc53e055eb5cfd1336b0279e700a3c0a8c1118",
 }
 # The RDKit those hashes were derived under. An RDKit upgrade can change canonical
