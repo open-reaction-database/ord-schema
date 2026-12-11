@@ -65,7 +65,8 @@ What we keep
 Your query and any structure you add; the structured query it became, with any
 failed attempts and errors; how it ended; what it cost; which versions were in
 use; a session identifier; and any feedback you leave. These records hold no
-account, name, email address, IP address, or cookie.
+account, IP address, or cookie, and no name or email address unless you type
+one.
 
 The session identifier is random and lives only while the page is open; it is
 not stored in your browser. It lets us read the queries from one visit together
