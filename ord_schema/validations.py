@@ -30,7 +30,7 @@ from rdkit import (
 )
 
 import ord_schema
-from ord_schema import message_helpers, parquet
+from ord_schema import analytical, message_helpers, parquet
 from ord_schema.proto import dataset_pb2, reaction_pb2
 
 logger = logging.getLogger(__name__)
@@ -53,6 +53,13 @@ _TIME = re.compile(
 # its UTC offset; earlier ones keep whatever zone they were recorded with, or none.
 # Other DateTimes, such as experiment_start, only warn.
 _RECORD_EVENT_OFFSET_REQUIRED_AFTER = datetime.date(2026, 10, 22)
+# A nucleus as mass number and element symbol, e.g., "1H" or "13C".
+_NMR_NUCLEUS = re.compile(r"\d{1,3}[A-Z][a-z]?")
+# The nucleus each specific NMR analysis type observes.
+_NMR_ANALYSIS_NUCLEI = {
+    reaction_pb2.Analysis.NMR_1H: "1H",
+    reaction_pb2.Analysis.NMR_13C: "13C",
+}
 
 
 @dataclasses.dataclass
@@ -1402,9 +1409,76 @@ def _validate_date_time(
 def _validate_analysis(
     message: reaction_pb2.Analysis, context: ValidationContext
 ) -> None:
-    """Validates an Analysis message's type and details."""
-    # TODO(ccoley): Will be lots to expand here if we add structured data.
+    """Validates an Analysis's type and details, and that its results suit its type."""
     _check_type_and_details(message, context)
+    if message.HasField("nmr_spectrum"):
+        if message.type not in (*_NMR_ANALYSIS_NUCLEI, reaction_pb2.Analysis.NMR_OTHER):
+            context.error("nmr_spectrum requires an analysis of an NMR type")
+        expected = _NMR_ANALYSIS_NUCLEI.get(message.type)
+        nucleus = message.nmr_spectrum.nucleus
+        if expected is not None and nucleus and nucleus != expected:
+            analysis_type = reaction_pb2.Analysis.AnalysisType.Name(message.type)
+            context.error(
+                f"An analysis of type {analysis_type} observes {expected}, but its "
+                f"nmr_spectrum observes {nucleus}"
+            )
+
+
+def _validate_nmr_spectrum(
+    message: reaction_pb2.NmrSpectrum, context: ValidationContext
+) -> None:
+    """Validates an NmrSpectrum's nuclei and frequency."""
+    if not message.nucleus:
+        context.error("nucleus is required")
+    for nucleus in (message.nucleus, *message.decoupled_nuclei):
+        if nucleus and not _NMR_NUCLEUS.fullmatch(nucleus):
+            context.error(
+                f"NMR nucleus {nucleus!r} should be a mass number and element symbol, "
+                "e.g., 13C"
+            )
+    if message.HasField("frequency_megahertz") and message.frequency_megahertz <= 0:
+        context.error("frequency_megahertz must be positive")
+    if not message.peaks:
+        context.warn("spectrum has no peaks")
+
+
+def _validate_nmr_peak(
+    message: reaction_pb2.NmrPeak, context: ValidationContext
+) -> None:
+    """Validates that an NmrPeak has one position, and a canonical multiplicity."""
+    has_minimum = message.HasField("chemical_shift_minimum")
+    has_maximum = message.HasField("chemical_shift_maximum")
+    if message.HasField("chemical_shift"):
+        if has_minimum or has_maximum:
+            context.error(
+                "set chemical_shift or the chemical_shift_minimum and "
+                "chemical_shift_maximum of a range, not both"
+            )
+    elif has_minimum != has_maximum:
+        context.error(
+            "a range requires both chemical_shift_minimum and chemical_shift_maximum"
+        )
+    elif not has_minimum:
+        context.error("chemical_shift is required")
+    elif message.chemical_shift_minimum > message.chemical_shift_maximum:
+        context.error("chemical_shift_minimum must not exceed chemical_shift_maximum")
+    if message.HasField("integration") and message.integration <= 0:
+        context.error("integration must be positive")
+    canonical = analytical.normalize_multiplicity(message.multiplicity)
+    if message.multiplicity and canonical != message.multiplicity:
+        suggestion = f"; use {canonical!r}" if canonical else ""
+        context.warn(
+            f"multiplicity {message.multiplicity!r} is not in canonical form"
+            f"{suggestion}"
+        )
+
+
+def _validate_nmr_coupling(
+    message: reaction_pb2.NmrCoupling, context: ValidationContext
+) -> None:
+    """Validates that an NmrCoupling has a constant."""
+    if not message.HasField("constant_hertz"):
+        context.error("constant_hertz is required")
 
 
 def _as_date(value: datetime.date) -> datetime.date:
@@ -1633,6 +1707,9 @@ _VALIDATOR_SWITCH: dict[type, Callable[..., None]] = {
     reaction_pb2.ProductMeasurement.MassSpecMeasurementDetails: _validate_mass_spec_measurement_type,  # noqa: E501
     reaction_pb2.DateTime: _validate_date_time,
     reaction_pb2.Analysis: _validate_analysis,
+    reaction_pb2.NmrSpectrum: _validate_nmr_spectrum,
+    reaction_pb2.NmrPeak: _validate_nmr_peak,
+    reaction_pb2.NmrCoupling: _validate_nmr_coupling,
     # Metadata
     reaction_pb2.ReactionProvenance: _validate_reaction_provenance,
     reaction_pb2.RecordEvent: _validate_record_event,

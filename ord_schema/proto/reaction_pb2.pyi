@@ -1190,7 +1190,7 @@ class DateTime(_message.Message):
     def __init__(self, value: _Optional[str] = ...) -> None: ...
 
 class Analysis(_message.Message):
-    __slots__ = ["type", "details", "chmo_id", "is_of_isolated_species", "data", "instrument_manufacturer", "instrument_last_calibrated"]
+    __slots__ = ["type", "details", "chmo_id", "is_of_isolated_species", "data", "instrument_manufacturer", "instrument_last_calibrated", "nmr_spectrum"]
     class AnalysisType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
         __slots__ = []
         UNSPECIFIED: _ClassVar[Analysis.AnalysisType]
@@ -1259,6 +1259,7 @@ class Analysis(_message.Message):
     DATA_FIELD_NUMBER: _ClassVar[int]
     INSTRUMENT_MANUFACTURER_FIELD_NUMBER: _ClassVar[int]
     INSTRUMENT_LAST_CALIBRATED_FIELD_NUMBER: _ClassVar[int]
+    NMR_SPECTRUM_FIELD_NUMBER: _ClassVar[int]
     type: Analysis.AnalysisType
     details: str
     chmo_id: int
@@ -1266,7 +1267,52 @@ class Analysis(_message.Message):
     data: _containers.MessageMap[str, Data]
     instrument_manufacturer: str
     instrument_last_calibrated: DateTime
-    def __init__(self, type: _Optional[_Union[Analysis.AnalysisType, str]] = ..., details: _Optional[str] = ..., chmo_id: _Optional[int] = ..., is_of_isolated_species: bool = ..., data: _Optional[_Mapping[str, Data]] = ..., instrument_manufacturer: _Optional[str] = ..., instrument_last_calibrated: _Optional[_Union[DateTime, _Mapping]] = ...) -> None: ...
+    nmr_spectrum: NmrSpectrum
+    def __init__(self, type: _Optional[_Union[Analysis.AnalysisType, str]] = ..., details: _Optional[str] = ..., chmo_id: _Optional[int] = ..., is_of_isolated_species: bool = ..., data: _Optional[_Mapping[str, Data]] = ..., instrument_manufacturer: _Optional[str] = ..., instrument_last_calibrated: _Optional[_Union[DateTime, _Mapping]] = ..., nmr_spectrum: _Optional[_Union[NmrSpectrum, _Mapping]] = ...) -> None: ...
+
+class NmrSpectrum(_message.Message):
+    __slots__ = ["nucleus", "decoupled_nuclei", "frequency_megahertz", "solvent", "temperature", "peaks", "text"]
+    NUCLEUS_FIELD_NUMBER: _ClassVar[int]
+    DECOUPLED_NUCLEI_FIELD_NUMBER: _ClassVar[int]
+    FREQUENCY_MEGAHERTZ_FIELD_NUMBER: _ClassVar[int]
+    SOLVENT_FIELD_NUMBER: _ClassVar[int]
+    TEMPERATURE_FIELD_NUMBER: _ClassVar[int]
+    PEAKS_FIELD_NUMBER: _ClassVar[int]
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    nucleus: str
+    decoupled_nuclei: _containers.RepeatedScalarFieldContainer[str]
+    frequency_megahertz: float
+    solvent: str
+    temperature: Temperature
+    peaks: _containers.RepeatedCompositeFieldContainer[NmrPeak]
+    text: str
+    def __init__(self, nucleus: _Optional[str] = ..., decoupled_nuclei: _Optional[_Iterable[str]] = ..., frequency_megahertz: _Optional[float] = ..., solvent: _Optional[str] = ..., temperature: _Optional[_Union[Temperature, _Mapping]] = ..., peaks: _Optional[_Iterable[_Union[NmrPeak, _Mapping]]] = ..., text: _Optional[str] = ...) -> None: ...
+
+class NmrPeak(_message.Message):
+    __slots__ = ["chemical_shift", "chemical_shift_minimum", "chemical_shift_maximum", "multiplicity", "couplings", "integration", "assignment"]
+    CHEMICAL_SHIFT_FIELD_NUMBER: _ClassVar[int]
+    CHEMICAL_SHIFT_MINIMUM_FIELD_NUMBER: _ClassVar[int]
+    CHEMICAL_SHIFT_MAXIMUM_FIELD_NUMBER: _ClassVar[int]
+    MULTIPLICITY_FIELD_NUMBER: _ClassVar[int]
+    COUPLINGS_FIELD_NUMBER: _ClassVar[int]
+    INTEGRATION_FIELD_NUMBER: _ClassVar[int]
+    ASSIGNMENT_FIELD_NUMBER: _ClassVar[int]
+    chemical_shift: float
+    chemical_shift_minimum: float
+    chemical_shift_maximum: float
+    multiplicity: str
+    couplings: _containers.RepeatedCompositeFieldContainer[NmrCoupling]
+    integration: float
+    assignment: str
+    def __init__(self, chemical_shift: _Optional[float] = ..., chemical_shift_minimum: _Optional[float] = ..., chemical_shift_maximum: _Optional[float] = ..., multiplicity: _Optional[str] = ..., couplings: _Optional[_Iterable[_Union[NmrCoupling, _Mapping]]] = ..., integration: _Optional[float] = ..., assignment: _Optional[str] = ...) -> None: ...
+
+class NmrCoupling(_message.Message):
+    __slots__ = ["constant_hertz", "label"]
+    CONSTANT_HERTZ_FIELD_NUMBER: _ClassVar[int]
+    LABEL_FIELD_NUMBER: _ClassVar[int]
+    constant_hertz: float
+    label: str
+    def __init__(self, constant_hertz: _Optional[float] = ..., label: _Optional[str] = ...) -> None: ...
 
 class ReactionProvenance(_message.Message):
     __slots__ = ["experimenter", "city", "experiment_start", "doi", "patent", "publication_url", "record_created", "record_modified", "reaction_metadata", "is_mined"]

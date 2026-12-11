@@ -481,6 +481,117 @@ def test_mass_spec_tic_with_eic_masses():
     assert "should only be specified for EIC" in output.warnings[0]
 
 
+def test_nmr_analysis():
+    message = reaction_pb2.Analysis(
+        type="NMR_1H",
+        nmr_spectrum={"nucleus": "1H", "peaks": [{"chemical_shift": 7.26}]},
+    )
+    output = _run_validation(message)
+    assert output.errors == []
+    assert output.warnings == []
+
+
+@pytest.mark.parametrize(
+    ("analysis_type", "nucleus", "match"),
+    [
+        ("LCMS", "1H", "requires an analysis of an NMR type"),
+        ("NMR_13C", "1H", "NMR_13C observes 13C, but its nmr_spectrum observes 1H"),
+    ],
+)
+def test_nmr_analysis_type_mismatch(analysis_type, nucleus, match):
+    message = reaction_pb2.Analysis(
+        type=analysis_type,
+        nmr_spectrum={"nucleus": nucleus, "peaks": [{"chemical_shift": 7.26}]},
+    )
+    with pytest.raises(validations.ValidationError, match=match):
+        _run_validation(message)
+
+
+def test_nmr_other_analysis_accepts_any_nucleus():
+    message = reaction_pb2.Analysis(
+        type="NMR_OTHER",
+        details="19F NMR",
+        nmr_spectrum={"nucleus": "19F", "peaks": [{"chemical_shift": -62.4}]},
+    )
+    output = _run_validation(message)
+    assert output.errors == []
+
+
+@pytest.mark.parametrize(
+    ("spectrum", "match"),
+    [
+        ({"peaks": [{"chemical_shift": 1}]}, "nucleus is required"),
+        ({"nucleus": "H", "peaks": [{"chemical_shift": 1}]}, r"nucleus 'H' should be"),
+        (
+            {
+                "nucleus": "13C",
+                "decoupled_nuclei": ["proton"],
+                "peaks": [{"chemical_shift": 1}],
+            },
+            r"nucleus 'proton' should be",
+        ),
+        (
+            {
+                "nucleus": "1H",
+                "frequency_megahertz": 0,
+                "peaks": [{"chemical_shift": 1}],
+            },
+            "frequency_megahertz must be positive",
+        ),
+    ],
+)
+def test_nmr_spectrum_errors(spectrum, match):
+    with pytest.raises(validations.ValidationError, match=match):
+        _run_validation(reaction_pb2.NmrSpectrum(**spectrum))
+
+
+def test_nmr_spectrum_without_peaks():
+    output = _run_validation(reaction_pb2.NmrSpectrum(nucleus="1H"))
+    assert output.warnings == ["NmrSpectrum: spectrum has no peaks"]
+
+
+@pytest.mark.parametrize(
+    ("peak", "match"),
+    [
+        ({}, "chemical_shift is required"),
+        (
+            {"chemical_shift": 7.3, "chemical_shift_minimum": 7.2},
+            "not both",
+        ),
+        ({"chemical_shift_minimum": 7.2}, "requires both"),
+        (
+            {"chemical_shift_minimum": 7.3, "chemical_shift_maximum": 7.2},
+            "must not exceed",
+        ),
+        ({"chemical_shift": 7.3, "integration": 0}, "integration must be positive"),
+    ],
+)
+def test_nmr_peak_errors(peak, match):
+    with pytest.raises(validations.ValidationError, match=match):
+        _run_validation(reaction_pb2.NmrPeak(**peak))
+
+
+@pytest.mark.parametrize(
+    ("multiplicity", "warning"),
+    [
+        ("br s", None),
+        ("dd", None),
+        ("brs", "NmrPeak: multiplicity 'brs' is not in canonical form; use 'br s'"),
+        ("ArH", "NmrPeak: multiplicity 'ArH' is not in canonical form"),
+    ],
+)
+def test_nmr_peak_multiplicity(multiplicity, warning):
+    output = _run_validation(
+        reaction_pb2.NmrPeak(chemical_shift=7.3, multiplicity=multiplicity)
+    )
+    assert output.warnings == ([] if warning is None else [warning])
+
+
+def test_nmr_coupling_requires_constant():
+    with pytest.raises(validations.ValidationError, match="constant_hertz is required"):
+        _run_validation(reaction_pb2.NmrCoupling(label="3JHH"))
+
+
 def test_provenance_bad_url():
     message = reaction_pb2.ReactionProvenance(
         record_created={

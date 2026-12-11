@@ -200,7 +200,7 @@ def build_mapper(
     for field in msg_desc.fields:
         if field.name == "eic_masses":
             attrs[field.name] = Column(ARRAY(Float))
-        elif field.name == "reaction_ids":
+        elif field.name in ("decoupled_nuclei", "reaction_ids"):
             attrs[field.name] = Column(ARRAY(Text))
         elif field.type == FieldDescriptor.TYPE_MESSAGE:
             kwargs = {}
