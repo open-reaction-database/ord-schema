@@ -12,9 +12,8 @@ Privacy notice
 
 .. admonition:: Open before adoption
 
-   - Name the people responsible and who administers the cloud and Auth0
-     accounts; confirm the legal bases.
-   - Decide the placeholders in the text.
+   - Name who administers the cloud and Auth0 accounts, and confirm the legal
+     bases.
    - The search: write its records only to the private store (the viewer's
      ``ORD_VIEWER_ASK_LOG=stdout`` off); build the session identifier and
      feedback or drop them; make each month's copy once, never rewrite it, and
@@ -29,8 +28,8 @@ This notice covers the Open Reaction Database website: the viewer at
 open-reaction-database.org, where anyone can browse and search the database,
 and the editor at editor.open-reaction-database.org, where you sign in to
 prepare datasets. The project is not a legal entity; the site is run by its
-maintainers, *(names to be filled in)* ("we"). Contact us at
-help@open-reaction-database.org.
+maintainers, Steven Kearnes, Connor Coley, and Benjamin Deadman ("we").
+Contact us at help@open-reaction-database.org.
 
 **************
 Using the site
@@ -75,11 +74,10 @@ We use the records to run and fix the search, to write test cases from queries
 it got wrong (in our own words, since test cases are public), and for research,
 of which we publish only summaries and aggregates, never a query or a visit.
 
-Your query, our summary, and any comment you leave are deleted after **one
-year**. A copy without them is kept for analysis and deleted within **six
-years**; it still holds the structured query, which can name what you asked
-about. *(To be decided: whether that copy also drops the model's explanations
-and error messages, which can quote your query.)* The records are in a private
+Your query, our summary, any comment you leave, and the reason a query was
+declined or failed are deleted after **one year**. A copy without them is kept
+for analysis and deleted within **six years**; it still holds the structured
+query, which can name what you asked about. The records are in a private
 store that only the maintainers who run the project's cloud account can read,
 and every read is logged.
 
@@ -101,7 +99,7 @@ and stay in its history. Accepted datasets are published under `CC BY-SA 4.0
 <https://creativecommons.org/licenses/by-sa/4.0/>`__.
 
 We keep your account and your work until you ask us to delete them, which we do
-within *(to be decided: how many days)*; backups follow 30 days later.
+within 30 days; backups follow 30 days later.
 
 ***************
 Services we use
