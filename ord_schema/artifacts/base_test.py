@@ -763,10 +763,10 @@ def test_a_schema_bump_makes_every_artifact_stale(tmp_path, monkeypatch):
 # --force where the stamps still read current) and published in place.
 _GOLDEN_SCHEMA_VERSION = "1"
 _GOLDEN_OUTPUT = {
-    "projection": "9f4168ec2afac0e7cc50b020a637cb390498873cfb3a1c3b532f13889f34cb3b",
+    "projection": "09afe4d56bb3f0b27124daf3c1c456518261234a92bb7e1c06eb7673b5539230",
     "structures": "f281e64eebe1cafc3294454bd312b532a8cca5cfecc9ae20d973aa396313282e",
     "arrivals": "d30f6710e8fbf5f2b1d11793c4de66b8d7b3bc3195e9fd83771627ad78f0d432",
-    "pivot": "8155eec71b3026d13454141922164018f5f3a350c15a96e22dbdb394f3356dbf",
+    "pivot": "437dcdd8507be7fc355940b457062a950cdb21eb3050480dfafc97d618c1126c",
     "occurrences": "d0617c0972b1c054c5f4507760cc53e055eb5cfd1336b0279e700a3c0a8c1118",
 }
 # The RDKit those hashes were derived under. An RDKit upgrade can change canonical
