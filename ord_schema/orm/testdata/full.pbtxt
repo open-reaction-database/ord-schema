@@ -48,6 +48,11 @@ reactions {
             format: "txt"
           }
         }
+        label: "15.1"
+        relations {
+          type: DISSOLVED_IN
+          target_label: "116.8"
+        }
       }
       crude_components {
         reaction_id: "15.25"
@@ -552,6 +557,12 @@ reactions {
         }
       }
       reaction_role: PRODUCT
+      label: "116.8"
+      relations {
+        type: CUSTOM
+        details: "116.9"
+        target_label: "15.1"
+      }
     }
     analyses {
       key: "analysis1"

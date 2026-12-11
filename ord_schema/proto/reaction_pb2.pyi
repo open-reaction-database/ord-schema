@@ -226,7 +226,7 @@ class CrudeComponent(_message.Message):
     def __init__(self, reaction_id: _Optional[str] = ..., includes_workup: bool = ..., has_derived_amount: bool = ..., amount: _Optional[_Union[Amount, _Mapping]] = ..., texture: _Optional[_Union[Texture, _Mapping]] = ...) -> None: ...
 
 class Compound(_message.Message):
-    __slots__ = ["identifiers", "amount", "reaction_role", "is_limiting", "preparations", "source", "features", "analyses", "texture"]
+    __slots__ = ["identifiers", "amount", "reaction_role", "is_limiting", "preparations", "source", "features", "analyses", "texture", "label", "relations"]
     class Source(_message.Message):
         __slots__ = ["vendor", "catalog_id", "lot"]
         VENDOR_FIELD_NUMBER: _ClassVar[int]
@@ -259,6 +259,8 @@ class Compound(_message.Message):
     FEATURES_FIELD_NUMBER: _ClassVar[int]
     ANALYSES_FIELD_NUMBER: _ClassVar[int]
     TEXTURE_FIELD_NUMBER: _ClassVar[int]
+    LABEL_FIELD_NUMBER: _ClassVar[int]
+    RELATIONS_FIELD_NUMBER: _ClassVar[int]
     identifiers: _containers.RepeatedCompositeFieldContainer[CompoundIdentifier]
     amount: Amount
     reaction_role: ReactionRole.ReactionRoleType
@@ -268,7 +270,35 @@ class Compound(_message.Message):
     features: _containers.MessageMap[str, Data]
     analyses: _containers.MessageMap[str, Analysis]
     texture: Texture
-    def __init__(self, identifiers: _Optional[_Iterable[_Union[CompoundIdentifier, _Mapping]]] = ..., amount: _Optional[_Union[Amount, _Mapping]] = ..., reaction_role: _Optional[_Union[ReactionRole.ReactionRoleType, str]] = ..., is_limiting: bool = ..., preparations: _Optional[_Iterable[_Union[CompoundPreparation, _Mapping]]] = ..., source: _Optional[_Union[Compound.Source, _Mapping]] = ..., features: _Optional[_Mapping[str, Data]] = ..., analyses: _Optional[_Mapping[str, Analysis]] = ..., texture: _Optional[_Union[Texture, _Mapping]] = ...) -> None: ...
+    label: str
+    relations: _containers.RepeatedCompositeFieldContainer[CompoundRelation]
+    def __init__(self, identifiers: _Optional[_Iterable[_Union[CompoundIdentifier, _Mapping]]] = ..., amount: _Optional[_Union[Amount, _Mapping]] = ..., reaction_role: _Optional[_Union[ReactionRole.ReactionRoleType, str]] = ..., is_limiting: bool = ..., preparations: _Optional[_Iterable[_Union[CompoundPreparation, _Mapping]]] = ..., source: _Optional[_Union[Compound.Source, _Mapping]] = ..., features: _Optional[_Mapping[str, Data]] = ..., analyses: _Optional[_Mapping[str, Analysis]] = ..., texture: _Optional[_Union[Texture, _Mapping]] = ..., label: _Optional[str] = ..., relations: _Optional[_Iterable[_Union[CompoundRelation, _Mapping]]] = ...) -> None: ...
+
+class CompoundRelation(_message.Message):
+    __slots__ = ["type", "details", "target_label"]
+    class CompoundRelationType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+        __slots__ = []
+        UNSPECIFIED: _ClassVar[CompoundRelation.CompoundRelationType]
+        CUSTOM: _ClassVar[CompoundRelation.CompoundRelationType]
+        ENANTIOMER_OF: _ClassVar[CompoundRelation.CompoundRelationType]
+        DIASTEREOMER_OF: _ClassVar[CompoundRelation.CompoundRelationType]
+        DERIVATIVE_OF: _ClassVar[CompoundRelation.CompoundRelationType]
+        DISSOLVED_IN: _ClassVar[CompoundRelation.CompoundRelationType]
+        FORMED_FROM: _ClassVar[CompoundRelation.CompoundRelationType]
+    UNSPECIFIED: CompoundRelation.CompoundRelationType
+    CUSTOM: CompoundRelation.CompoundRelationType
+    ENANTIOMER_OF: CompoundRelation.CompoundRelationType
+    DIASTEREOMER_OF: CompoundRelation.CompoundRelationType
+    DERIVATIVE_OF: CompoundRelation.CompoundRelationType
+    DISSOLVED_IN: CompoundRelation.CompoundRelationType
+    FORMED_FROM: CompoundRelation.CompoundRelationType
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    DETAILS_FIELD_NUMBER: _ClassVar[int]
+    TARGET_LABEL_FIELD_NUMBER: _ClassVar[int]
+    type: CompoundRelation.CompoundRelationType
+    details: str
+    target_label: str
+    def __init__(self, type: _Optional[_Union[CompoundRelation.CompoundRelationType, str]] = ..., details: _Optional[str] = ..., target_label: _Optional[str] = ...) -> None: ...
 
 class ReactionRole(_message.Message):
     __slots__ = []
@@ -1053,7 +1083,7 @@ class ReactionOutcome(_message.Message):
     def __init__(self, reaction_time: _Optional[_Union[Time, _Mapping]] = ..., conversion: _Optional[_Union[Percentage, _Mapping]] = ..., products: _Optional[_Iterable[_Union[ProductCompound, _Mapping]]] = ..., analyses: _Optional[_Mapping[str, Analysis]] = ...) -> None: ...
 
 class ProductCompound(_message.Message):
-    __slots__ = ["identifiers", "is_desired_product", "measurements", "isolated_color", "texture", "features", "reaction_role"]
+    __slots__ = ["identifiers", "is_desired_product", "measurements", "isolated_color", "texture", "features", "reaction_role", "label", "relations"]
     class FeaturesEntry(_message.Message):
         __slots__ = ["key", "value"]
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -1068,6 +1098,8 @@ class ProductCompound(_message.Message):
     TEXTURE_FIELD_NUMBER: _ClassVar[int]
     FEATURES_FIELD_NUMBER: _ClassVar[int]
     REACTION_ROLE_FIELD_NUMBER: _ClassVar[int]
+    LABEL_FIELD_NUMBER: _ClassVar[int]
+    RELATIONS_FIELD_NUMBER: _ClassVar[int]
     identifiers: _containers.RepeatedCompositeFieldContainer[CompoundIdentifier]
     is_desired_product: bool
     measurements: _containers.RepeatedCompositeFieldContainer[ProductMeasurement]
@@ -1075,7 +1107,9 @@ class ProductCompound(_message.Message):
     texture: Texture
     features: _containers.MessageMap[str, Data]
     reaction_role: ReactionRole.ReactionRoleType
-    def __init__(self, identifiers: _Optional[_Iterable[_Union[CompoundIdentifier, _Mapping]]] = ..., is_desired_product: bool = ..., measurements: _Optional[_Iterable[_Union[ProductMeasurement, _Mapping]]] = ..., isolated_color: _Optional[str] = ..., texture: _Optional[_Union[Texture, _Mapping]] = ..., features: _Optional[_Mapping[str, Data]] = ..., reaction_role: _Optional[_Union[ReactionRole.ReactionRoleType, str]] = ...) -> None: ...
+    label: str
+    relations: _containers.RepeatedCompositeFieldContainer[CompoundRelation]
+    def __init__(self, identifiers: _Optional[_Iterable[_Union[CompoundIdentifier, _Mapping]]] = ..., is_desired_product: bool = ..., measurements: _Optional[_Iterable[_Union[ProductMeasurement, _Mapping]]] = ..., isolated_color: _Optional[str] = ..., texture: _Optional[_Union[Texture, _Mapping]] = ..., features: _Optional[_Mapping[str, Data]] = ..., reaction_role: _Optional[_Union[ReactionRole.ReactionRoleType, str]] = ..., label: _Optional[str] = ..., relations: _Optional[_Iterable[_Union[CompoundRelation, _Mapping]]] = ...) -> None: ...
 
 class ProductMeasurement(_message.Message):
     __slots__ = ["analysis_key", "type", "details", "uses_internal_standard", "is_normalized", "uses_authentic_standard", "authentic_standard", "percentage", "float_value", "string_value", "amount", "retention_time", "mass_spec_details", "selectivity", "wavelength"]

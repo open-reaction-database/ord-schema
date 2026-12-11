@@ -183,6 +183,12 @@ def _fill_compound(compound) -> None:
         analysis.type = reaction_pb2.Analysis.LC
         analysis.data["datum"].string_value = "recorded"
         analysis.data["another"].string_value = "recorded"
+    compound.relations.add(
+        type=reaction_pb2.CompoundRelation.DISSOLVED_IN, target_label="solvent"
+    )
+    compound.relations.add(
+        type=reaction_pb2.CompoundRelation.FORMED_FROM, target_label="precursor"
+    )
 
 
 def _fill_input(reaction_input, components: int) -> None:
@@ -240,6 +246,9 @@ def _second_reaction() -> reaction_pb2.Reaction:
     product = outcome.products.add(is_desired_product=True)
     product.identifiers.add(type=reaction_pb2.CompoundIdentifier.NAME, value="ethanol")
     product.features["only"].string_value = "recorded"
+    product.relations.add(
+        type=reaction_pb2.CompoundRelation.DERIVATIVE_OF, target_label="other"
+    )
     measurement = product.measurements.add(type=reaction_pb2.ProductMeasurement.YIELD)
     _fill_compound(measurement.authentic_standard)
     reaction.provenance.record_modified.add(details="also recorded")
@@ -303,6 +312,12 @@ def populated(tmp_path_factory) -> pathlib.Path:
         product.identifiers.add(type=reaction_pb2.CompoundIdentifier.NAME, value=name)
     product.features["first"].string_value = "recorded"
     product.features["second"].string_value = "recorded"
+    product.relations.add(
+        type=reaction_pb2.CompoundRelation.ENANTIOMER_OF, target_label="minor"
+    )
+    product.relations.add(
+        type=reaction_pb2.CompoundRelation.DIASTEREOMER_OF, target_label="other"
+    )
     product.measurements.add(type=reaction_pb2.ProductMeasurement.YIELD)
     measurement = product.measurements.add(
         type=reaction_pb2.ProductMeasurement.YIELD, analysis_key="first"

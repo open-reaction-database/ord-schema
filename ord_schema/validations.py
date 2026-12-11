@@ -13,6 +13,7 @@
 # limitations under the License.
 """Helpers validating specific Message types."""
 
+import collections
 import dataclasses
 import datetime
 import functools
@@ -20,7 +21,7 @@ import logging
 import math
 import pathlib
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from enum import IntEnum
 from typing import Any
 
@@ -722,6 +723,7 @@ def _validate_reaction(
             if not component.amount.WhichOneof("kind"):
                 context.error("All reaction input components require an amount")
     _check_input_composition(message, context)
+    _check_compound_relations(message, context)
     if reaction_needs_internal_standard(message) and not reaction_has_internal_standard(
         message
     ):
@@ -810,6 +812,69 @@ def _check_input_composition(
                 "reagents, or catalysts; if they were added separately, record each "
                 "addition as its own input"
             )
+
+
+def reaction_compounds(
+    message: reaction_pb2.Reaction,
+) -> Iterator[reaction_pb2.Compound | reaction_pb2.ProductCompound]:
+    """Yields every Compound and ProductCompound in a reaction.
+
+    Walks only the fields that hold them: a walk of the whole message would cost a
+    large share of a reaction's validation. validations_test checks that it finds what
+    message_helpers.find_submessages does.
+
+    Args:
+        message: The Reaction to walk.
+
+    Yields:
+        Input and workup components, products, and authentic standards.
+    """
+    for reaction_input in message.inputs.values():
+        yield from reaction_input.components
+    for workup in message.workups:
+        yield from workup.input.components
+    for outcome in message.outcomes:
+        for product in outcome.products:
+            yield product
+            for measurement in product.measurements:
+                if measurement.HasField("authentic_standard"):
+                    yield measurement.authentic_standard
+
+
+def _check_compound_relations(
+    message: reaction_pb2.Reaction, context: ValidationContext
+) -> None:
+    """Checks that compound labels are unique and that each relation names one.
+
+    Labels are a namespace over every Compound and ProductCompound in the reaction,
+    wherever it sits, so a relation can join any two of them.
+
+    Args:
+        message: The Reaction whose compound labels and relations are checked.
+        context: Where findings are recorded.
+    """
+    compounds = list(reaction_compounds(message))
+    labels = collections.Counter(
+        compound.label for compound in compounds if compound.label
+    )
+    for label, count in sorted(labels.items()):
+        if count > 1:
+            context.error(
+                f"compound label {label!r} is used by {count} compounds; labels must "
+                "be unique within a reaction"
+            )
+    for compound in compounds:
+        for relation in compound.relations:
+            # An empty target_label is reported by _validate_compound_relation.
+            if not relation.target_label:
+                continue
+            if relation.target_label not in labels:
+                context.error(
+                    f"compound relation target {relation.target_label!r} does not "
+                    f"match any compound label ({sorted(labels)})"
+                )
+            elif relation.target_label == compound.label:
+                context.error(f"compound {compound.label!r} has a relation to itself")
 
 
 # Identifier types whose conventional spelling differs from their enum name, for use in
@@ -1005,6 +1070,19 @@ def _validate_compound(
 ) -> None:
     """Validates that a Compound has usable identifiers."""
     _validate_compound_identifiers(message, context)
+
+
+def _validate_compound_relation(
+    message: reaction_pb2.CompoundRelation, context: ValidationContext
+) -> None:
+    """Validates CompoundRelation type/details and that it names its target.
+
+    Whether the target exists is checked against the whole reaction, in
+    _check_compound_relations.
+    """
+    _check_type_and_details(message, context)
+    if not message.target_label:
+        context.error("CompoundRelation requires target_label")
 
 
 def _validate_compound_preparation(
@@ -1594,6 +1672,7 @@ _VALIDATOR_SWITCH: dict[type, Callable[..., None]] = {
     reaction_pb2.Texture: _check_type_and_details,
     reaction_pb2.CrudeComponent: _validate_crude_component,
     reaction_pb2.Compound: _validate_compound,
+    reaction_pb2.CompoundRelation: _validate_compound_relation,
     reaction_pb2.CompoundPreparation: _validate_compound_preparation,
     reaction_pb2.CompoundIdentifier: _validate_compound_identifier,
     reaction_pb2.Compound.Source: _skip_validation,

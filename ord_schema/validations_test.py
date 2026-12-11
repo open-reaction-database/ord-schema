@@ -13,9 +13,11 @@
 # limitations under the License.
 """Tests for ord_schema.validations."""
 
+import pathlib
 import re
 
 import pytest
+from google.protobuf import text_format
 
 from ord_schema import message_helpers, validations
 from ord_schema.proto import dataset_pb2, reaction_pb2
@@ -1998,3 +2000,182 @@ def test_validate_datasets(tmp_path):
             {str(bad_path): bad}, write_errors=True, options=options
         )
     assert bad_path.with_suffix(".pbtxt.error").exists()
+
+
+# An asymmetric reduction whose outcome reports an enantiomeric excess. The minor
+# enantiomer names the major one it is measured against, and the borane names the
+# solvent of its stock solution.
+_COMPOUND_RELATIONS_EXAMPLE = """
+inputs {
+  key: "ketone"
+  value {
+    components {
+      identifiers { type: SMILES value: "CC(=O)c1ccccc1" }
+      amount { moles { value: 1 units: MILLIMOLE } }
+      reaction_role: REACTANT
+      is_limiting: true
+    }
+  }
+}
+inputs {
+  key: "borane solution"
+  value {
+    components {
+      identifiers { type: SMILES value: "B" }
+      identifiers { type: NAME value: "borane" }
+      amount { moles { value: 1 units: MILLIMOLE } }
+      reaction_role: REAGENT
+      label: "borane"
+      relations { type: DISSOLVED_IN target_label: "thf" }
+    }
+    components {
+      identifiers { type: SMILES value: "C1CCOC1" }
+      amount { volume { value: 1 units: MILLILITER } }
+      reaction_role: SOLVENT
+      label: "thf"
+    }
+  }
+}
+outcomes {
+  products {
+    identifiers { type: SMILES value: "C[C@@H](O)c1ccccc1" }
+    is_desired_product: true
+    reaction_role: PRODUCT
+    label: "major"
+    measurements {
+      analysis_key: "chiral hplc"
+      type: SELECTIVITY
+      selectivity { type: EE }
+      percentage { value: 92 }
+    }
+  }
+  products {
+    identifiers { type: SMILES value: "C[C@H](O)c1ccccc1" }
+    reaction_role: PRODUCT
+    label: "minor"
+    relations { type: ENANTIOMER_OF target_label: "major" }
+    measurements {
+      analysis_key: "chiral hplc"
+      type: AREA
+      float_value { value: 4 }
+    }
+  }
+  analyses {
+    key: "chiral hplc"
+    value { type: LC details: "Chiralcel OD-H" }
+  }
+}
+"""
+
+
+def _compound_relations_example() -> reaction_pb2.Reaction:
+    return text_format.Parse(_COMPOUND_RELATIONS_EXAMPLE, reaction_pb2.Reaction())
+
+
+def test_compound_relations_example_is_valid():
+    output = _run_validation(_compound_relations_example(), raise_on_error=True)
+    assert output.errors == []
+    assert not [text for text in output.warnings if "relation" in text]
+
+
+def test_a_relation_may_name_a_workup_compound():
+    message = _compound_relations_example()
+    message.workups.add(
+        type="ADDITION",
+        input={
+            "components": [
+                {
+                    "identifiers": [{"type": "SMILES", "value": "O"}],
+                    "amount": {"volume": {"value": 1, "units": "MILLILITER"}},
+                    "reaction_role": "WORKUP",
+                    "label": "quench",
+                }
+            ]
+        },
+    )
+    message.outcomes[0].products[1].relations.add(
+        type="CUSTOM", details="released on quench", target_label="quench"
+    )
+    assert _run_validation(message, recurse=False).errors == []
+
+
+def _with_duplicate_label(message: reaction_pb2.Reaction) -> None:
+    message.outcomes[0].products[1].label = "major"
+
+
+def _with_missing_target(message: reaction_pb2.Reaction) -> None:
+    message.outcomes[0].products[1].relations[0].target_label = "racemate"
+
+
+def _with_self_relation(message: reaction_pb2.Reaction) -> None:
+    message.outcomes[0].products[1].relations[0].target_label = "minor"
+
+
+@pytest.mark.parametrize(
+    ("mutate", "expected"),
+    [
+        (
+            _with_duplicate_label,
+            "compound label 'major' is used by 2 compounds",
+        ),
+        (
+            _with_missing_target,
+            "compound relation target 'racemate' does not match any compound label",
+        ),
+        (_with_self_relation, "compound 'minor' has a relation to itself"),
+    ],
+)
+def test_compound_relations_must_resolve(mutate, expected):
+    message = _compound_relations_example()
+    mutate(message)
+    with pytest.raises(validations.ValidationError, match=re.escape(expected)):
+        _run_validation(message, recurse=False)
+
+
+@pytest.mark.parametrize(
+    ("relation", "expected"),
+    [
+        (
+            reaction_pb2.CompoundRelation(type="ENANTIOMER_OF"),
+            "CompoundRelation requires target_label",
+        ),
+        (
+            reaction_pb2.CompoundRelation(target_label="major"),
+            "requires `type` to be set",
+        ),
+        (
+            reaction_pb2.CompoundRelation(type="CUSTOM", target_label="major"),
+            "has type CUSTOM but details field is empty",
+        ),
+    ],
+)
+def test_bad_compound_relation(relation, expected):
+    with pytest.raises(validations.ValidationError, match=re.escape(expected)):
+        _run_validation(relation)
+
+
+def _reactions_with_compounds_everywhere() -> list[reaction_pb2.Reaction]:
+    testdata = pathlib.Path(__file__).parent / "orm" / "testdata"
+    reactions = [_compound_relations_example()]
+    for name in ("full.pbtxt", "ord-nielsen-example.pbtxt"):
+        dataset = message_helpers.load_message(testdata / name, dataset_pb2.Dataset)
+        reactions.extend(dataset.reactions)
+    # Neither fixture holds a workup component.
+    reactions[0].workups.add(
+        type="ADDITION", input={"components": [{"reaction_role": "WORKUP"}]}
+    )
+    reactions[0].outcomes[0].products[0].measurements.add(
+        authentic_standard={"reaction_role": "AUTHENTIC_STANDARD"}
+    )
+    return reactions
+
+
+def test_reaction_compounds_finds_every_compound():
+    for reaction in _reactions_with_compounds_everywhere():
+        found = list(validations.reaction_compounds(reaction))
+        expected = [
+            *message_helpers.find_submessages(reaction, reaction_pb2.Compound),
+            *message_helpers.find_submessages(reaction, reaction_pb2.ProductCompound),
+        ]
+        # Protos are unhashable and compare by value, so match by identity.
+        assert sorted(map(id, found)) == sorted(map(id, expected))
