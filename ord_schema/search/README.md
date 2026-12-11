@@ -867,9 +867,9 @@ whenever volume asks for it rather than as a migration. It leaves what it folded
 place, and `read()` counts an event once however many sources carry it, so a compacted
 month and the raw days inside it can be read together until whoever owns the prefix
 decides the days can go. `compact(redact=True)`, off by default, empties every
-free-text column — the question, the answer, the thumb's comment, the label's note —
-rather than dropping them, so a file written either way keeps one schema and a query
-spanning both binds.
+free-text column — the question, the answer, the model's reason for declining, the
+error that ended an ask, the thumb's comment, the label's note — rather than dropping
+them, so a file written either way keeps one schema and a query spanning both binds.
 
 A thumb and a label are spelled from `nl_log.Thumb` and `nl_log.Verdict` rather than
 free strings: the log is append-only, so a verdict typed `"Down"` can be superseded but
