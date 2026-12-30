@@ -1763,8 +1763,9 @@ def parse_doi(doi: str) -> str:
     # See https://www.doi.org/doi_handbook/2_Numbering.html#2.2.
     # Parentheses are allowed in the suffix (common in older Elsevier DOIs such as
     # 10.1016/S0022-328X(00)99569-X). A second "/" still ends the match so
-    # URL path junk after the DOI is trimmed.
-    match = re.search(r"(10\.[\d.]+/[a-zA-Z\d.()\-]+)", doi)
+    # URL path junk after the DOI is trimmed. Underscores are part of some DOIs
+    # (for example, Springer chapter DOIs). Check separately for preprint versions.
+    match = re.search(r"(10\.[\d.]+/[a-zA-Z\d.()_\-]+)", doi)
     if not match:
         raise ValueError(f"could not parse DOI: {doi}")
     # The suffix class accepts ")", so a wrapper such as "(doi:10....)" leaves a
@@ -1772,6 +1773,10 @@ def parse_doi(doi: str) -> str:
     # not opened inside the match only when the source had a "(" before the DOI
     # (wrapper junk). Bare suffixes such as 10.1234/example) are kept intact.
     parsed = match.group(1)
+    if parsed.startswith(("10.26434/chemrxiv.", "10.21203/rs.3.")):
+        version = re.match(r"/v[0-9]+(?![\w.\-])", doi[match.end() :])
+        if version:
+            parsed += version.group(0)
     if "(" in doi[: match.start(1)]:
         while parsed.endswith(")") and parsed.count(")") > parsed.count("("):
             parsed = parsed[:-1]
