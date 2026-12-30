@@ -1773,8 +1773,17 @@ def parse_doi(doi: str) -> str:
     # not opened inside the match only when the source had a "(" before the DOI
     # (wrapper junk). Bare suffixes such as 10.1234/example) are kept intact.
     parsed = match.group(1)
-    if parsed.startswith(("10.26434/chemrxiv.", "10.21203/rs.3.")):
-        version = re.match(r"/v[0-9]+(?![\w.\-])", doi[match.end() :])
+    if re.match(
+        r"10\.(?:26434/chemrxiv[.\-]|21203/rs\.[0-9]+\.)",
+        parsed,
+        flags=re.IGNORECASE | re.ASCII,
+    ):
+        # A period ends a sentence unless it continues the URL, as in /v2.pdf.
+        version = re.match(
+            r"/v[0-9]+(?![\w\-]|\.[\w\-])",
+            doi[match.end() :],
+            flags=re.IGNORECASE | re.ASCII,
+        )
         if version:
             parsed += version.group(0)
     if "(" in doi[: match.start(1)]:
